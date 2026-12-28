@@ -1,0 +1,158 @@
+{
+  "phase": "7.1",
+  "title": "Integration Hardening & Final AI Validation",
+  "overall_verdict": "PASS WITH WARNINGS",
+  "summary": {
+    "checks_passed": 39,
+    "warnings": 3,
+    "failures": 0,
+    "backend_tests_passed": 279,
+    "frontend_tests_passed": 9
+  },
+  "original_warnings": [
+    {
+      "id": "AUDIT-001",
+      "warning": "chroma.sqlite3 SHA256 changed after read-only audit open/query; logical state unchanged.",
+      "root_cause": "Chroma/SQLite PersistentClient opened the DB in normal mode during audit smoke scripts (e.g. chromadb.PersistentClient/get_collection/stats), which can update SQLite file metadata/pages/checkpoint state even without logical record mutations. DB journal_mode is delete (no -wal/-shm files observed). File size remained 10035200 bytes across observations.",
+      "resolution": "Investigated only (no reset/rebuild/restore). Verified logical integrity: collection finbase_policy_chunks present; count=1083; unique_chunk_ids=1083; embedding_dimension=384; model=sentence-transformers/all-MiniLM-L6-v2; source_fingerprint unchanged (0fd4ee5...1afbc85d). No records added/removed/modified logically. Documented byte-level vs logical integrity. Future audits should copy DB to temp path before opening for byte-hash comparisons, or compare logical stats/fingerprint instead of raw sqlite bytes.",
+      "status": "RESOLVED (explained) / WARNING (byte-hash not stable under open)"
+    },
+    {
+      "id": "AUDIT-002",
+      "warning": "No real local/external LLM provider smoke test executed.",
+      "root_cause": "Default provider is none; Ollama not installed on this machine; no external provider credentials configured/permitted for live test.",
+      "resolution": "Executed real local HTTP adapter smoke test against a local mock OpenAI-compatible/Ollama endpoint (actual HTTP requests): openai_compatible success, ollama success, invalid response -> controlled LLMProviderUnavailableError, timeout -> controlled LLMTimeoutError, connection failure -> controlled LLMTimeoutError. Existing mocked pytest suite covers grounded answer, citation validation, conflict/uncertain-amount abstention, provider timeout/unavailable/invalid format. Live model generation with a real LLM remains BLOCKED/NOT TESTED (no Ollama/model/credentials).",
+      "status": "PARTIALLY RESOLVED (adapter transport/errors executed) / BLOCKED for live model"
+    },
+    {
+      "id": "AUDIT-003",
+      "warning": "No frontend automated test runner configured.",
+      "root_cause": "Phase 7 frontend had no test framework.",
+      "resolution": "Added lightweight Vitest + React Testing Library + jsdom (minimal deps) using existing Vite toolchain; added 9 tests covering welcome screen, backend status, successful answer+citation rendering, abstention, backend/provider error+retry, loading, empty submit disabled, conflicting evidence+quality warning, API base URL/health call. Production build still passes.",
+      "status": "RESOLVED"
+    },
+    {
+      "id": "AUDIT-004",
+      "warning": "Default embedding runtime may contact HuggingFace for model metadata unless local-only/offline packaged.",
+      "root_cause": "EmbeddingService/SentenceTransformer loading had no explicit settings-level local_files_only control; default could attempt network metadata checks when cache absent/stale.",
+      "resolution": "Added EMBEDDING_LOCAL_FILES_ONLY config (default false, preserves current dev behavior) wired into Settings + get_embedding_service_from_settings() -> EmbeddingService(local_files_only). When true, loading uses local cached model only (no HF download/network expected for cached model). Did not download/regenerate embeddings or change model/dimension.",
+      "status": "RESOLVED (configurable)"
+    },
+    {
+      "id": "AUDIT-005",
+      "warning": "CORS/debug defaults are development-oriented; deployment env must set explicit origins and debug=false.",
+      "root_cause": "No production-mode guardrails in Settings.",
+      "resolution": "Added production validation: APP_DEBUG must be false in production; CORS_ORIGINS must be explicitly configured (not localhost defaults), must not include wildcard '*', must not include localhost/127.0.0.1 in production; LLM_API_KEY rejects common placeholder values in production. Added backend/.env.production.example. Kept local dev defaults unchanged.",
+      "status": "RESOLVED"
+    }
+  ],
+  "tests": {
+    "backend_full_pytest": {
+      "executed": true,
+      "command": "cd backend; $env:PYTHONPATH='.'; .\\.venv\\Scripts\\python.exe -m pytest -q",
+      "result": "PASS",
+      "passed": 279,
+      "warnings": 5
+    },
+    "frontend_build": {
+      "executed": true,
+      "command": "cd frontend; npm.cmd run build",
+      "result": "PASS"
+    },
+    "frontend_tests": {
+      "executed": true,
+      "command": "cd frontend; npm.cmd run test",
+      "result": "PASS",
+      "passed": 9,
+      "failed": 0
+    },
+    "api_health": {
+      "executed": true,
+      "result": "PASS",
+      "notes": "GET /health returned 200 via TestClient smoke."
+    },
+    "retrieval_6_categories": {
+      "executed": true,
+      "result": "PASS",
+      "notes": "Real-corpus queries for FD, UPI refund, credit card forex markup, savings minimum balance, personal loan foreclosure, Video KYC returned relevant cited evidence from expected sources."
+    },
+    "unsupported_question": {
+      "executed": true,
+      "result": "PASS",
+      "notes": "Weather query => no_relevant_evidence; CEO salary returned non-answering related evidence (evidence-only) and answer layer abstains by design (covered by tests)."
+    },
+    "real_llm_integration": {
+      "executed": true,
+      "result": "PARTIAL/BLOCKED",
+      "notes": "No Ollama installed and no external provider credentials configured. Executed local mock HTTP adapter smoke: openai_compatible/ollama success + invalid/timeout/connection-failure controlled errors. Live real-model generation NOT TESTED."
+    },
+    "citation_validation": {
+      "executed": true,
+      "result": "PASS",
+      "notes": "Covered by pytest (unknown chunk id/missing citation/quote mismatch rejected)."
+    },
+    "config_security": {
+      "executed": true,
+      "result": "PASS",
+      "notes": "New production-hardening/config tests passed."
+    }
+  },
+  "data_integrity": {
+    "original_pdfs_modified": false,
+    "chunks_embeddings_manifest_validation_unchanged": true,
+    "chroma_rebuilt_reset_deleted": false,
+    "chroma_logical_integrity_verified": true,
+    "chroma_logical_state": {
+      "count": 1083,
+      "unique_chunk_ids": 1083,
+      "embedding_dimension": 384,
+      "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+      "source_fingerprint": "0fd4ee5966ad6ce6577a9e700b0a0ed7dcaa99f4e27fb4877a36f0971afbc85d"
+    },
+    "byte_level_hashes": {
+      "pre_audit": [
+        "backend\\data\\processed\\chunks.jsonl|5BF6D3921561DB0255A3870E5EF9F54FFC362990DED96BA54A166D9D19770272|952322",
+        "backend\\data\\processed\\embeddings.npz|D2F2D22A9A6AB547BD4C57FB17AAC0CC38BD8DEC2993385CD012BA8931C06259|1819964",
+        "backend\\data\\processed\\embedding_manifest.json|8BBC95462432B0C9F0D2B3B7405050E72800ECD87C795C40F377DC0B5F8ECB3A|47898",
+        "backend\\reports\\dataset_validation.json|54F6E5035AC4077528C1044B0A5A4B5385D76B321B6796674583ECE79D6D576E|135986",
+        "backend\\data\\chroma_db\\chroma.sqlite3|0C733320DD8355F3AEB9B739EC0ACA5FB2B65FC2007028F894E5BDB885D6FE1D|10035200"
+      ],
+      "post_phase7_1": [
+        "backend\\data\\processed\\chunks.jsonl|5BF6D3921561DB0255A3870E5EF9F54FFC362990DED96BA54A166D9D19770272|952322",
+        "backend\\data\\processed\\embeddings.npz|D2F2D22A9A6AB547BD4C57FB17AAC0CC38BD8DEC2993385CD012BA8931C06259|1819964",
+        "backend\\data\\processed\\embedding_manifest.json|8BBC95462432B0C9F0D2B3B7405050E72800ECD87C795C40F377DC0B5F8ECB3A|47898",
+        "backend\\reports\\dataset_validation.json|54F6E5035AC4077528C1044B0A5A4B5385D76B321B6796674583ECE79D6D576E|135986",
+        "backend\\data\\chroma_db\\chroma.sqlite3|EA9356B48D1BC2358797E7617FF716513B27DE6EC5CC85173CD2E0FD6F1DBD9D|10035200"
+      ]
+    },
+    "note": "Chroma sqlite byte hash changed across read-only opens; logical stats/fingerprint unchanged."
+  },
+  "changes_made": [
+    "backend/app/config.py: added EMBEDDING_LOCAL_FILES_ONLY setting/env parsing; added production hardening validation (debug false, explicit CORS, no wildcard/localhost CORS in prod, placeholder API key rejection).",
+    "backend/app/services/embedding_service.py: wired embedding_local_files_only from Settings.",
+    "backend/.env.example: documented EMBEDDING_LOCAL_FILES_ONLY.",
+    "backend/.env.production.example: added production template (no secrets).",
+    ".gitignore: allow .env.production.example.",
+    "frontend/src/App.jsx: guarded scrollIntoView for jsdom/test safety (no behavior change in browser).",
+    "frontend/src/App.test.jsx + frontend/src/test/setup.js: added lightweight Vitest/RTL tests.",
+    "frontend/package.json, frontend/vite.config.js: added test scripts/config.",
+    "backend/tests/test_phase7_1_hardening.py: added config hardening tests.",
+    "reports/phase7_1_hardening_report.md/json + hash snapshots created."
+  ],
+  "remaining_limitations": [
+    "Live real-model LLM generation not executed (Ollama not installed; no external provider credentials). Provider adapters/errors were smoke-tested locally.",
+    "Chroma sqlite byte hash is not stable across normal opens; use logical stats/fingerprint for integrity checks.",
+    "Frontend tests are lightweight unit/integration tests with mocked API; no browser E2E automation.",
+    "Embedding local-only mode requires the model to already exist in local cache/path; no model download was performed."
+  ],
+  "production_security_readiness": {
+    "status": "PASS WITH WARNINGS",
+    "notes": [
+      "Production config rejects debug/wildcard/localhost-default CORS and placeholder API key.",
+      "Secrets remain env/server-side; frontend has no API keys.",
+      "CORS must be set to actual deployed frontend origin(s).",
+      "LLM provider credentials/model must be configured and validated in target environment before live AI answers.",
+      "Chroma/processed artifacts must be deployed as persistent read-only data; do not rebuild index."
+    ]
+  }
+}

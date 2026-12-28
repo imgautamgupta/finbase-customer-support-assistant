@@ -1,0 +1,44 @@
+:root {
+  color-scheme: light;
+  font-family: Inter, "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  line-height: 1.5;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  --bg: #f3f6fb;
+  --bg-warm: #eef3f9;
+  --surface: #ffffff;
+  --surface-2: #f8fafd;
+  --surface-3: #f1f5fa;
+  --ink: #13233d;
+  --ink-muted: #5b6b84;
+  --ink-soft: #72819a;
+  --border: #dbe4f0;
+  --border-light: #e7edf5;
+  --navy: #12284a;
+  --navy-2: #183763;
+  --gold: #b88a4b;
+  --accent: #2f6fed;
+  --accent-soft: #eaf2ff;
+  --good: #1f7a57;
+  --good-bg: #edf8f3;
+  --warn: #a15a12;
+  --warn-bg: #fff8ee;
+  --danger: #c03a3a;
+  --danger-bg: #fdf2f2;
+  --radius: 18px;
+  --radius-sm: 12px;
+  --radius-xs: 10px;
+  --shadow: 0 20px 50px -30px rgba(19, 35, 61, 0.35);
+  --shadow-soft: 0 8px 24px -18px rgba(19, 35, 61, 0.25);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { min-height: 100%; }
+body { margin: 0; min-width: 320px; background: var(--bg); color: var(--ink); }
+h1, h2, h3, h4, p, dl, dd, blockquote { margin: 0; }
+button, input, textarea { font: inherit; }
+button { color: inherit; }
+code { font-family: "Cascadia Code", Consolas, Menlo, monospace; font-size: 0.9em; }

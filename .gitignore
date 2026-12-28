@@ -1,0 +1,74 @@
+# ---------------------------------------------------------------------------
+# Environment files - never commit real secrets or credentials
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+!.env.production.example
+*.local
+
+# ---------------------------------------------------------------------------
+# Python / backend
+# ---------------------------------------------------------------------------
+.venv/
+venv/
+backend/.venv/
+backend/venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# ---------------------------------------------------------------------------
+# Node / frontend
+# ---------------------------------------------------------------------------
+node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/.vite/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---------------------------------------------------------------------------
+# Vector store and other generated RAG artifacts - never commit
+# ---------------------------------------------------------------------------
+backend/vector_store/*
+!backend/vector_store/.gitkeep
+**/chroma.sqlite3
+*.chroma*
+.rag_cache/
+
+# ---------------------------------------------------------------------------
+# Generated ingestion reports and extracted previews - never commit
+# (they may contain extracted policy text from the original PDFs)
+# ---------------------------------------------------------------------------
+backend/reports/
+backend/data/*.pdf
+backend/data/**/*.pdf
+# Supplied original PDFs at the project root (read-only, never committed)
+/pdfs/
+# Phase 3 generated chunks, embeddings and manifests (gitignored)
+backend/data/processed/
+backend/data/processed/**
+# Phase 4 persistent ChromaDB vector database (gitignored)
+backend/data/chroma_db/
+backend/data/chroma_db/**
+
+# ---------------------------------------------------------------------------
+# Logs, editors and operating system files
+# ---------------------------------------------------------------------------
+*.log
+logs/
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db

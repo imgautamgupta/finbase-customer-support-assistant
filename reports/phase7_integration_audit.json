@@ -1,0 +1,227 @@
+{
+  "audit": "phase7_integration_audit",
+  "timestamp": "2026-12-25",
+  "overall_result": "PASS WITH WARNINGS",
+  "summary": {
+    "checks_passed": 28,
+    "warnings": 5,
+    "failures": 0
+  },
+  "components": {
+    "backend": {
+      "status": "PASS",
+      "notes": [
+        "FastAPI app starts; routes registered (/health, /api/retrieval/search, /api/chat/ask).",
+        "Health returns 200 with non-sensitive fields.",
+        "CORS configured from env (default localhost dev origins).",
+        "Validation/error handlers return safe JSON (no stack traces)."
+      ]
+    },
+    "pdf_pipeline": {
+      "status": "PASS",
+      "notes": [
+        "Phase 2/3 artifacts present; dataset validation report present (PASS WITH WARNINGS).",
+        "Original PDFs not modified; no reprocessing performed."
+      ]
+    },
+    "embeddings": {
+      "status": "PASS",
+      "notes": [
+        "Manifest/model: sentence-transformers/all-MiniLM-L6-v2, dim 384, 1083 chunks.",
+        "Embedding files unchanged by hash."
+      ]
+    },
+    "chromadb": {
+      "status": "PASS WITH WARNINGS",
+      "notes": [
+        "Persistent collection finbase_policy_chunks exists; count=1083; unique IDs=1083; dim=384; fingerprint 0fd4ee5966ad6ce6577a9e700b0a0ed7dcaa99f4e27fb4877a36f0971afbc85d.",
+        "No reset/delete/rebuild/embedding generation performed.",
+        "chroma.sqlite3 SHA256 changed after read-only open/query during audit but size unchanged and logical stats/fingerprint/count identical; likely SQLite metadata/checkpoint side effect. Treat as warning; verify before deployment."
+      ]
+    },
+    "retrieval": {
+      "status": "PASS",
+      "notes": [
+        "Real-corpus smoke queries returned relevant cited evidence for all 6 categories (FD/UPI/card/savings/loan/KYC).",
+        "Weather query returned no_relevant_evidence.",
+        "CEO-salary query returned semantically related but non-answering evidence (known limitation); API remained evidence-only/no fabrication."
+      ]
+    },
+    "llm_providers": {
+      "status": "PASS WITH WARNINGS",
+      "notes": [
+        "Providers implemented: none, openai_compatible, ollama. Default is none.",
+        "Missing-config/timeout/invalid-response paths covered by automated tests.",
+        "No real Ollama/OpenAI-compatible provider smoke test executed (no configured local model/credentials confirmed in this audit)."
+      ]
+    },
+    "answer_generation": {
+      "status": "PASS",
+      "notes": [
+        "/api/chat/ask returns controlled provider_unavailable abstention in default config (no fabrication).",
+        "Grounding/citation/conflict/uncertainty handling covered by mocked automated tests.",
+        "Empty question returns 422 validation error."
+      ]
+    },
+    "citation_validation": {
+      "status": "PASS",
+      "notes": [
+        "Unknown chunk IDs, missing citations, and non-matching quotes rejected by tests."
+      ]
+    },
+    "frontend": {
+      "status": "PASS WITH WARNINGS",
+      "notes": [
+        "Vite production build succeeded.",
+        "UI includes requested states/components; API base URL from VITE_API_BASE_URL; no hardcoded localhost in components.",
+        "No frontend automated test runner configured; manual/static verification only."
+      ]
+    },
+    "api_integration": {
+      "status": "PASS",
+      "notes": [
+        "Frontend->backend contract uses POST /api/chat/ask {question, top_k}.",
+        "Health, retrieval, chat smoke-tested via TestClient with real app/config."
+      ]
+    },
+    "security": {
+      "status": "PASS WITH WARNINGS",
+      "notes": [
+        ".env files ignored by gitignore; .env.example tracked-safe (no real keys).",
+        ".env files exist locally (expected) but contents not inspected/printed.",
+        "CORS defaults to localhost dev origins; must be set for deployed frontend origin.",
+        "No credentials exposed in frontend source; errors sanitized."
+      ]
+    }
+  },
+  "tests": {
+    "backend_pytest": {
+      "executed": true,
+      "result": "PASS",
+      "passed": 270,
+      "warnings": 5,
+      "command": "cd backend; $env:PYTHONPATH='.'; .\\.venv\\Scripts\\python.exe -m pytest -q"
+    },
+    "frontend_build": {
+      "executed": true,
+      "result": "PASS",
+      "command": "cd frontend; npm.cmd run build"
+    },
+    "frontend_tests": {
+      "executed": false,
+      "result": "NOT CONFIGURED",
+      "notes": "No Vitest/Jest/RTL test runner configured."
+    },
+    "api_smoke_tests": {
+      "executed": true,
+      "result": "PASS",
+      "notes": "TestClient smoke for /health, /api/retrieval/search (8 cases), /api/chat/ask default-provider and empty-input validation."
+    },
+    "real_llm_provider_tests": {
+      "executed": false,
+      "result": "NOT RUN",
+      "notes": "Default provider is none; no confirmed local Ollama model / external provider credentials for permitted live smoke test."
+    }
+  },
+  "data_integrity": {
+    "original_pdfs_unchanged": true,
+    "chunks_unchanged": true,
+    "embeddings_unchanged": true,
+    "chroma_logical_state_unchanged": true,
+    "chroma_sqlite_hash_changed_after_readonly_open": true,
+    "pre_audit_hashes": [
+      "backend\\data\\processed\\chunks.jsonl|5BF6D3921561DB0255A3870E5EF9F54FFC362990DED96BA54A166D9D19770272|952322",
+      "backend\\data\\processed\\embeddings.npz|D2F2D22A9A6AB547BD4C57FB17AAC0CC38BD8DEC2993385CD012BA8931C06259|1819964",
+      "backend\\data\\processed\\embedding_manifest.json|8BBC95462432B0C9F0D2B3B7405050E72800ECD87C795C40F377DC0B5F8ECB3A|47898",
+      "backend\\reports\\dataset_validation.json|54F6E5035AC4077528C1044B0A5A4B5385D76B321B6796674583ECE79D6D576E|135986",
+      "backend\\data\\chroma_db\\chroma.sqlite3|0C733320DD8355F3AEB9B739EC0ACA5FB2B65FC2007028F894E5BDB885D6FE1D|10035200"
+    ],
+    "post_audit_hashes": [
+      "backend\\data\\processed\\chunks.jsonl|5BF6D3921561DB0255A3870E5EF9F54FFC362990DED96BA54A166D9D19770272|952322",
+      "backend\\data\\processed\\embeddings.npz|D2F2D22A9A6AB547BD4C57FB17AAC0CC38BD8DEC2993385CD012BA8931C06259|1819964",
+      "backend\\data\\processed\\embedding_manifest.json|8BBC95462432B0C9F0D2B3B7405050E72800ECD87C795C40F377DC0B5F8ECB3A|47898",
+      "backend\\reports\\dataset_validation.json|54F6E5035AC4077528C1044B0A5A4B5385D76B321B6796674583ECE79D6D576E|135986",
+      "backend\\data\\chroma_db\\chroma.sqlite3|AA3EFC22DE3F994E754B2F47DE3E7D451ECF6F25F51802CA499A26C85EC3FA11|10035200"
+    ]
+  },
+  "defects": [
+    {
+      "id": "AUDIT-001",
+      "severity": "warning",
+      "component": "chromadb",
+      "description": "chroma.sqlite3 SHA256 changed after read-only audit open/query; size/count/fingerprint unchanged.",
+      "fix_applied": "none (no rebuild/reset performed)",
+      "status": "needs attention"
+    },
+    {
+      "id": "AUDIT-002",
+      "severity": "warning",
+      "component": "llm",
+      "description": "No real local/external LLM provider smoke test executed; only mocked/default-none paths verified.",
+      "fix_applied": "none",
+      "status": "needs attention before live LLM demo"
+    },
+    {
+      "id": "AUDIT-003",
+      "severity": "warning",
+      "component": "frontend",
+      "description": "No frontend automated test runner configured.",
+      "fix_applied": "none (avoided unapproved toolchain change)",
+      "status": "needs attention"
+    },
+    {
+      "id": "AUDIT-004",
+      "severity": "warning",
+      "component": "runtime",
+      "description": "Embedding runtime may contact HuggingFace for model metadata when not forced local-only; tests use local_files_only in integration case but default runtime path does not.",
+      "fix_applied": "none",
+      "status": "needs attention for offline/deployment hardening"
+    },
+    {
+      "id": "AUDIT-005",
+      "severity": "warning",
+      "component": "security/config",
+      "description": "CORS/debug defaults are development-oriented; deployment env must set explicit origins and debug=false.",
+      "fix_applied": "none",
+      "status": "needs attention for deployment"
+    }
+  ],
+  "deployment_readiness": [
+    {
+      "item": "Backend API routes/validation",
+      "status": "Ready"
+    },
+    {
+      "item": "Retrieval over existing ChromaDB",
+      "status": "Ready"
+    },
+    {
+      "item": "Grounded answer abstention/default provider none",
+      "status": "Ready"
+    },
+    {
+      "item": "Frontend build",
+      "status": "Ready"
+    },
+    {
+      "item": "Frontend-backend env configuration for deployed origin",
+      "status": "Needs attention"
+    },
+    {
+      "item": "Real LLM provider credentials/model selection",
+      "status": "Needs attention"
+    },
+    {
+      "item": "Chroma persistent storage on host",
+      "status": "Needs attention"
+    },
+    {
+      "item": "Offline/local-only embedding model packaging",
+      "status": "Needs attention"
+    },
+    {
+      "item": "Production CORS/debug/secrets management",
+      "status": "Needs attention"
+    }
+  ]
+}

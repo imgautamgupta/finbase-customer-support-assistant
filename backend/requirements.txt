@@ -1,0 +1,39 @@
+# FinBase AI Customer Support Assistant - backend dependencies (Phases 1-4)
+# Install with: python -m pip install -r requirements.txt
+#
+# Phase 3 embeddings use CPU-only PyTorch wheels from PyTorch's public CPU
+# index (free, local inference; no CUDA download and no paid API).
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+# Web framework and ASGI server
+fastapi==0.168.4
+uvicorn[standard]==0.58.0
+
+# Data validation and environment configuration
+pydantic==2.14.4
+python-dotenv==1.2.4
+
+# PDF document ingestion (Phase 2)
+# 1.28.x is pinned: unlike the 2.x line it installs standalone without the
+# layout/onnxruntime packages, which ingestion does not need.
+pymupdf==1.28.2
+
+# Phase 3: section-aware chunking + local Sentence Transformer embeddings
+torch==2.16.0+cpu
+sentence-transformers==6.3.0
+numpy==2.5.5
+# Fast duplicate-similarity support used by Phase 2 preprocessing
+rapidfuzz==3.14.3
+
+# Phase 4: persistent local ChromaDB vector store (indexing only; no server)
+chromadb==1.5.9
+# grpcio is a transitive dependency of chromadb (via its OTLP gRPC exporter).
+# 1.86.1 (the version pip would otherwise resolve) fails to import on Windows
+# hosts with an Application Control policy that blocks its cygrpc DLL.
+# 1.76.0 is the newest tested release whose cygrpc DLL loads on this machine
+# and satisfies chromadb's ``grpcio>=1.58.0`` requirement.
+grpcio==1.76.0
+
+# Testing
+pytest==9.2.0
+httpx==0.29.0

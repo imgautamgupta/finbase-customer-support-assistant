@@ -1,0 +1,517 @@
+{
+  "phase": "7.2",
+  "title": "Live LLM Integration & End-to-End Validation",
+  "verdict": "BLOCKED – NO LIVE MODEL AVAILABLE",
+  "selected_provider": {
+    "provider": "none (no real provider configured)",
+    "model": null,
+    "ollama_installed": false,
+    "ollama_service_running": false,
+    "openai_compatible_configured": false
+  },
+  "provider_configuration_status": {
+    "local_env_checked": true,
+    "backend_env_llm_vars_set": false,
+    "ollama_binary_found": false,
+    "ollama_port_11434_reachable": false,
+    "existing_ollama_models": [],
+    "system_ram_gb": 15.7,
+    "disk_free_gb": 78.75,
+    "note": "No secrets requested or exposed. .env not committed."
+  },
+  "actual_live_model_execution_status": "NOT EXECUTED / BLOCKED - no real LLM provider/model available locally and no permitted external credentials configured.",
+  "test_questions": [
+    {
+      "id": "A_fixed_deposit",
+      "question": "What are the rules for premature withdrawal of a fixed deposit?",
+      "retrieval_status": 200,
+      "evidence_status": "clean_evidence",
+      "relevant_evidence_found": true,
+      "top_sources": [
+        {
+          "source": "sample_1.pdf",
+          "page": 2,
+          "section": "Section 2: Premature Liquidation and Penalties",
+          "relevance": 0.717,
+          "chunk_id": "chk_fa673f02f432f5a3c9a8b98f0d13ce67",
+          "flags": [],
+          "citation": "sample_1.pdf, page 2 | section: Section 2: Premature Liquidation and Penalties | policy ref: FB-POL-FDW-2026-V3"
+        },
+        {
+          "source": "sample_1.pdf",
+          "page": 17,
+          "section": "Section 23: Fixed Deposits & Wealth FAQ Directory (Items 1 - 100)",
+          "relevance": 0.5385,
+          "chunk_id": "chk_6a8582e4bfa3de3f66ff661e9a107c07",
+          "flags": [],
+          "citation": "sample_1.pdf, page 17 | section: Section 23: Fixed Deposits & Wealth FAQ Directory (Items 1 - 100) | policy ref: FB-POL-FDW-2026-V3"
+        },
+        {
+          "source": "sample_4.pdf",
+          "page": 23,
+          "section": "Section 23: Digital Savings Account FAQ Directory (Items 1 - 100)",
+          "relevance": 0.4595,
+          "chunk_id": "chk_bbd98d77dea532811fd21d214f4ebbe6",
+          "flags": [],
+          "citation": "sample_4.pdf, page 23 | section: Section 23: Digital Savings Account FAQ Directory (Items 1 - 100) | policy ref: FB-POL-SAV-2026-V3"
+        }
+      ],
+      "chat_status": 200,
+      "answer_status": "provider_unavailable",
+      "abstained": true,
+      "provider": "none",
+      "answer": "The answer service is currently unavailable because no valid LLM provider is configured or the provider could not be reached.",
+      "citations": [
+        {
+          "chunk_id": "chk_fa673f02f432f5a3c9a8b98f0d13ce67",
+          "source": "sample_1.pdf",
+          "page_number": 2,
+          "section": "Section 2: Premature Liquidation and Penalties",
+          "policy_reference": "FB-POL-FDW-2026-V3",
+          "citation": "sample_1.pdf, page 2 | section: Section 2: Premature Liquidation and Penalties | policy ref: FB-POL-FDW-2026-V3",
+          "quote": "Section 2: Premature Liquidation and Penalties\n\nΓÇó Premature Withdrawal Permitted: Customers may break or liquidate their Fixed Deposit at any time through the FinBase App.\nΓÇó Premature Penalty: A penalty of **1.00%** is deducted from the con"
+        },
+        {
+          "chunk_id": "chk_6a8582e4bfa3de3f66ff661e9a107c07",
+          "source": "sample_1.pdf",
+          "page_number": 17,
+          "section": "Section 23: Fixed Deposits & Wealth FAQ Directory (Items 1 - 100)",
+          "policy_reference": "FB-POL-FDW-2026-V3",
+          "citation": "sample_1.pdf, page 17 | section: Section 23: Fixed Deposits & Wealth FAQ Directory (Items 1 - 100) | policy ref: FB-POL-FDW-2026-V3",
+          "quote": "Q052: What penalty is charged if I break my Fixed Deposit before maturity? (Wealth product query 52) Under Section 2, a penalty of 1.00% is deducted from the applicable interest rate for the period the deposit actually ran. If closed within"
+        },
+        {
+          "chunk_id": "chk_bbd98d77dea532811fd21d214f4ebbe6",
+          "source": "sample_4.pdf",
+          "page_number": 23,
+          "section": "Section 23: Digital Savings Account FAQ Directory (Items 1 - 100)",
+          "policy_reference": "FB-POL-SAV-2026-V3",
+          "citation": "sample_4.pdf, page 23 | section: Section 23: Digital Savings Account FAQ Directory (Items 1 - 100) | policy ref: FB-POL-SAV-2026-V3",
+          "quote": "Q087: When is savings account interest credited? (Operational inquiry 87) Under Section 2, interest is credited quarterly into the account on March 31, June 30, September 30, and December 31. [Reference Savings Account Manual Section: Claus"
+        }
+      ]
+    },
+    {
+      "id": "B_upi",
+      "question": "What should I do if my UPI transaction is successful but the receiver has not received the money?",
+      "retrieval_status": 200,
+      "evidence_status": "clean_evidence",
+      "relevant_evidence_found": true,
+      "top_sources": [
+        {
+          "source": "sample_2.pdf",
+          "page": 16,
+          "section": "Section 23: Payments & UPI FAQ Directory (Items 1 - 100)",
+          "relevance": 0.5591,
+          "chunk_id": "chk_f90fe396bd49cb49fc4ae041252332c6",
+          "flags": [],
+          "citation": "sample_2.pdf, page 16 | section: Section 23: Payments & UPI FAQ Directory (Items 1 - 100) | policy ref: FB-SOP-PAY-2026-V4"
+        },
+        {
+          "source": "sample_2.pdf",
+          "page": 9,
+          "section": "Section 23: Payments & UPI FAQ Directory (Items 1 - 100)",
+          "relevance": 0.5348,
+          "chunk_id": "chk_53fc5193d1f67ddeccd9a004ed455404",
+          "flags": [],
+          "citation": "sample_2.pdf, page 9 | section: Section 23: Payments & UPI FAQ Directory (Items 1 - 100) | policy ref: FB-SOP-PAY-2026-V4"
+        },
+        {
+          "source": "sample_2.pdf",
+          "page": 20,
+          "section": "Section 23: Payments & UPI FAQ Directory (Items 1 - 100)",
+          "relevance": 0.523,
+          "chunk_id": "chk_90376e8aac167534d2f5a1a03a69bf01",
+          "flags": [],
+          "citation": "sample_2.pdf, page 20 | section: Section 23: Payments & UPI FAQ Directory (Items 1 - 100) | policy ref: FB-SOP-PAY-2026-V4"
+        }
+      ],
+      "chat_status": 200,
+      "answer_status": "provider_unavailable",
+      "abstained": true,
+      "provider": "none",
+      "answer": "The answer service is currently unavailable because no valid LLM provider is configured or the provider could not be reached.",
+      "citations": [
+        {
+          "chunk_id": "chk_f90fe396bd49cb49fc4ae041252332c6",
+          "source": "sample_2.pdf",
+          "page_number": 16,
+          "section": "Section 23: Payments & UPI FAQ Directory (Items 1 - 100)",
+          "policy_reference": "FB-SOP-PAY-2026-V4",
+          "citation": "sample_2.pdf, page 16 | section: Section 23: Payments & UPI FAQ Directory (Items 1 - 100) | policy ref: FB-SOP-PAY-2026-V4",
+          "quote": "Q048: Why did my UPI payment fail with response code U69? (Payment incident case 48)"
+        },
+        {
+          "chunk_id": "chk_53fc5193d1f67ddeccd9a004ed455404",
+          "source": "sample_2.pdf",
+          "page_number": 9,
+          "section": "Section 23: Payments & UPI FAQ Directory (Items 1 - 100)",
+          "policy_reference": "FB-SOP-PAY-2026-V4",
+          "citation": "sample_2.pdf, page 9 | section: Section 23: Payments & UPI FAQ Directory (Items 1 - 100) | policy ref: FB-SOP-PAY-2026-V4",
+          "quote": "Q001: My UPI transaction failed but money was deducted. When will I receive a refund? (Payment incident case 1) Under Section 2, failed UPI debits are automatically credited back within T+2 business days under RBI and NPCI guidelines. [Refe"
+        },
+        {
+          "chunk_id": "chk_90376e8aac167534d2f5a1a03a69bf01",
+          "source": "sample_2.pdf",
+          "page_number": 20,
+          "section": "Section 23: Payments & UPI FAQ Directory (Items 1 - 100)",
+          "policy_reference": "FB-SOP-PAY-2026-V4",
+          "citation": "sample_2.pdf, page 20 | section: Section 23: Payments & UPI FAQ Directory (Items 1 - 100) | policy ref: FB-SOP-PAY-2026-V4",
+          "quote": "Q071: My UPI transaction failed but money was deducted. When will I receive a refund? (Payment incident case 71) Under Section 2, failed UPI debits are automatically credited back within T+2 business days under RBI and NPCI guidelines. [Ref"
+        }
+      ]
+    },
+    {
+      "id": "C_credit_cards",
+      "question": "What happens if I do not pay my credit card bill on time?",
+      "retrieval_status": 200,
+      "evidence_status": "mixed_quality_evidence",
+      "relevant_evidence_found": true,
+      "top_sources": [
+        {
+          "source": "sample_2.pdf",
+          "page": 2,
+          "section": "Section 2: Failed Transactions and Auto-Reversal Turnaround Time (TAT)",
+          "relevance": 0.5118,
+          "chunk_id": "chk_008bbe5d20f31db2b86dbebc3b52945d",
+          "flags": [
+            "currency_glyph_encoding"
+          ],
+          "citation": "sample_2.pdf, page 2 | section: Section 2: Failed Transactions and Auto-Reversal Turnaround Time (TAT) | policy ref: FB-SOP-PAY-2026-V4"
+        },
+        {
+          "source": "sample_3.pdf",
+          "page": 9,
+          "section": "Section 21: Master Schedule of Credit Card Fees and Penalties",
+          "relevance": 0.4854,
+          "chunk_id": "chk_3d2e29465b40917ad44d0bdbbdeb7a45",
+          "flags": [],
+          "citation": "sample_3.pdf, page 9 | section: Section 21: Master Schedule of Credit Card Fees and Penalties | policy ref: FB-POL-CC-2026-V5"
+        },
+        {
+          "source": "sample_3.pdf",
+          "page": 26,
+          "section": "Section 23: Cardholder FAQ Directory (Items 1 - 100)",
+          "relevance": 0.4679,
+          "chunk_id": "chk_482d9e06888bce2095c561600b47bcd6",
+          "flags": [],
+          "citation": "sample_3.pdf, page 26 | section: Section 23: Cardholder FAQ Directory (Items 1 - 100) | policy ref: FB-POL-CC-2026-V5"
+        }
+      ],
+      "chat_status": 200,
+      "answer_status": "provider_unavailable",
+      "abstained": true,
+      "provider": "none",
+      "answer": "The answer service is currently unavailable because no valid LLM provider is configured or the provider could not be reached.",
+      "citations": [
+        {
+          "chunk_id": "chk_008bbe5d20f31db2b86dbebc3b52945d",
+          "source": "sample_2.pdf",
+          "page_number": 2,
+          "section": "Section 2: Failed Transactions and Auto-Reversal Turnaround Time (TAT)",
+          "policy_reference": "FB-SOP-PAY-2026-V4",
+          "citation": "sample_2.pdf, page 2 | section: Section 2: Failed Transactions and Auto-Reversal Turnaround Time (TAT) | policy ref: FB-SOP-PAY-2026-V4",
+          "quote": "from a customer's account but the transaction fails or the beneficiary does not receive the credit:\n\nΓÇó Mandatory Auto-Reversal TAT: Under RBI and NPCI Harmonization of TAT guidelines, failed transactions must be automatically reversed and c"
+        },
+        {
+          "chunk_id": "chk_3d2e29465b40917ad44d0bdbbdeb7a45",
+          "source": "sample_3.pdf",
+          "page_number": 9,
+          "section": "Section 21: Master Schedule of Credit Card Fees and Penalties",
+          "policy_reference": "FB-POL-CC-2026-V5",
+          "citation": "sample_3.pdf, page 9 | section: Section 21: Master Schedule of Credit Card Fees and Penalties | policy ref: FB-POL-CC-2026-V5",
+          "quote": "Section 21: Master Schedule of Credit Card Fees and Penalties"
+        },
+        {
+          "chunk_id": "chk_482d9e06888bce2095c561600b47bcd6",
+          "source": "sample_3.pdf",
+          "page_number": 26,
+          "section": "Section 23: Cardholder FAQ Directory (Items 1 - 100)",
+          "policy_reference": "FB-POL-CC-2026-V5",
+          "citation": "sample_3.pdf, page 26 | section: Section 23: Cardholder FAQ Directory (Items 1 - 100) | policy ref: FB-POL-CC-2026-V5",
+          "quote": "Q097: Can I freeze my credit card temporarily if I lose it? (Card operational case 97) Yes, cardholders can instantly freeze or unfreeze their card at any time via FinBase App -> Cards -> Controls. [Reference Cardholder Agreement Section: C"
+        }
+      ]
+    },
+    {
+      "id": "D_personal_loans",
+      "question": "What are the eligibility requirements for a personal loan?",
+      "retrieval_status": 200,
+      "evidence_status": "mixed_quality_evidence",
+      "relevant_evidence_found": true,
+      "top_sources": [
+        {
+          "source": "sample_5.pdf",
+          "page": 1,
+          "section": "Section 2: Borrower Eligibility Criteria",
+          "relevance": 0.7064,
+          "chunk_id": "chk_62847c500390d5cc86dfd2eb3a3c2d83",
+          "flags": [],
+          "citation": "sample_5.pdf, page 1 | section: Section 2: Borrower Eligibility Criteria | policy ref: FB-POL-PL-2026-V4"
+        },
+        {
+          "source": "sample_5.pdf",
+          "page": 23,
+          "section": "Section 23: Comprehensive Personal Loans FAQ Directory (Items 1 - 100)",
+          "relevance": 0.6838,
+          "chunk_id": "chk_ead4b64a351429788a2d92dbba4e4ecf",
+          "flags": [
+            "currency_glyph_encoding"
+          ],
+          "citation": "sample_5.pdf, page 23 | section: Section 23: Comprehensive Personal Loans FAQ Directory (Items 1 - 100) | policy ref: FB-POL-PL-2026-V4"
+        },
+        {
+          "source": "sample_5.pdf",
+          "page": 12,
+          "section": "Section 23: Comprehensive Personal Loans FAQ Directory (Items 1 - 100)",
+          "relevance": 0.6809,
+          "chunk_id": "chk_4f9c2346424a2c3596ab22af49f7d478",
+          "flags": [
+            "currency_glyph_encoding"
+          ],
+          "citation": "sample_5.pdf, page 12 | section: Section 23: Comprehensive Personal Loans FAQ Directory (Items 1 - 100) | policy ref: FB-POL-PL-2026-V4"
+        }
+      ],
+      "chat_status": 200,
+      "answer_status": "provider_unavailable",
+      "abstained": true,
+      "provider": "none",
+      "answer": "The answer service is currently unavailable because no valid LLM provider is configured or the provider could not be reached.",
+      "citations": [
+        {
+          "chunk_id": "chk_62847c500390d5cc86dfd2eb3a3c2d83",
+          "source": "sample_5.pdf",
+          "page_number": 1,
+          "section": "Section 2: Borrower Eligibility Criteria",
+          "policy_reference": "FB-POL-PL-2026-V4",
+          "citation": "sample_5.pdf, page 1 | section: Section 2: Borrower Eligibility Criteria | policy ref: FB-POL-PL-2026-V4",
+          "quote": "Section 2: Borrower Eligibility Criteria"
+        },
+        {
+          "chunk_id": "chk_ead4b64a351429788a2d92dbba4e4ecf",
+          "source": "sample_5.pdf",
+          "page_number": 23,
+          "section": "Section 23: Comprehensive Personal Loans FAQ Directory (Items 1 - 100)",
+          "policy_reference": "FB-POL-PL-2026-V4",
+          "citation": "sample_5.pdf, page 23 | section: Section 23: Comprehensive Personal Loans FAQ Directory (Items 1 - 100) | policy ref: FB-POL-PL-2026-V4",
+          "quote": "Q086: What is the minimum monthly income to qualify for a salaried personal loan? (Operational case 86) Salaried applicants must have a minimum net monthly in-hand salary of I25,000 credited directly to their bank account, as outlined in Se"
+        },
+        {
+          "chunk_id": "chk_4f9c2346424a2c3596ab22af49f7d478",
+          "source": "sample_5.pdf",
+          "page_number": 12,
+          "section": "Section 23: Comprehensive Personal Loans FAQ Directory (Items 1 - 100)",
+          "policy_reference": "FB-POL-PL-2026-V4",
+          "citation": "sample_5.pdf, page 12 | section: Section 23: Comprehensive Personal Loans FAQ Directory (Items 1 - 100) | policy ref: FB-POL-PL-2026-V4",
+          "quote": "Q016: What is the minimum monthly income to qualify for a salaried personal loan? (Operational case 16) Salaried applicants must have a minimum net monthly in-hand salary of I25,000 credited directly to their bank account, as outlined in Se"
+        }
+      ]
+    },
+    {
+      "id": "E_kyc",
+      "question": "What documents are required for KYC verification?",
+      "retrieval_status": 200,
+      "evidence_status": "clean_evidence",
+      "relevant_evidence_found": true,
+      "top_sources": [
+        {
+          "source": "sample_6.pdf",
+          "page": 13,
+          "section": "Section 23: KYC & Security FAQ Directory (Items 1 - 100)",
+          "relevance": 0.7509,
+          "chunk_id": "chk_f56b263911b275360a1bf521962c015b",
+          "flags": [],
+          "citation": "sample_6.pdf, page 13 | section: Section 23: KYC & Security FAQ Directory (Items 1 - 100) | policy ref: FB-POL-KYC-SEC-2026-V5"
+        },
+        {
+          "source": "sample_6.pdf",
+          "page": 11,
+          "section": "Section 23: KYC & Security FAQ Directory (Items 1 - 100)",
+          "relevance": 0.7414,
+          "chunk_id": "chk_b65ed8a3bb88b0ccde5bf8f200b7ee6a",
+          "flags": [],
+          "citation": "sample_6.pdf, page 11 | section: Section 23: KYC & Security FAQ Directory (Items 1 - 100) | policy ref: FB-POL-KYC-SEC-2026-V5"
+        },
+        {
+          "source": "sample_6.pdf",
+          "page": 15,
+          "section": "Section 23: KYC & Security FAQ Directory (Items 1 - 100)",
+          "relevance": 0.6332,
+          "chunk_id": "chk_ea0d17fc419acb784bf9c4568669a172",
+          "flags": [],
+          "citation": "sample_6.pdf, page 15 | section: Section 23: KYC & Security FAQ Directory (Items 1 - 100) | policy ref: FB-POL-KYC-SEC-2026-V5"
+        }
+      ],
+      "chat_status": 200,
+      "answer_status": "provider_unavailable",
+      "abstained": true,
+      "provider": "none",
+      "answer": "The answer service is currently unavailable because no valid LLM provider is configured or the provider could not be reached.",
+      "citations": [
+        {
+          "chunk_id": "chk_f56b263911b275360a1bf521962c015b",
+          "source": "sample_6.pdf",
+          "page_number": 13,
+          "section": "Section 23: KYC & Security FAQ Directory (Items 1 - 100)",
+          "policy_reference": "FB-POL-KYC-SEC-2026-V5",
+          "citation": "sample_6.pdf, page 13 | section: Section 23: KYC & Security FAQ Directory (Items 1 - 100) | policy ref: FB-POL-KYC-SEC-2026-V5",
+          "quote": "Q031: What documents are required to complete Video KYC verification? (Security case 31) Under Section 3, you need your original physical PAN card, a blank white sheet of paper, and a blue/black pen for live signature capture, with GPS enab"
+        },
+        {
+          "chunk_id": "chk_b65ed8a3bb88b0ccde5bf8f200b7ee6a",
+          "source": "sample_6.pdf",
+          "page_number": 11,
+          "section": "Section 23: KYC & Security FAQ Directory (Items 1 - 100)",
+          "policy_reference": "FB-POL-KYC-SEC-2026-V5",
+          "citation": "sample_6.pdf, page 11 | section: Section 23: KYC & Security FAQ Directory (Items 1 - 100) | policy ref: FB-POL-KYC-SEC-2026-V5",
+          "quote": "Q021: What documents are required to complete Video KYC verification? (Security case 21) Under Section 3, you need your original physical PAN card, a blank white sheet of paper, and a blue/black pen for live signature capture, with GPS enab"
+        },
+        {
+          "chunk_id": "chk_ea0d17fc419acb784bf9c4568669a172",
+          "source": "sample_6.pdf",
+          "page_number": 15,
+          "section": "Section 23: KYC & Security FAQ Directory (Items 1 - 100)",
+          "policy_reference": "FB-POL-KYC-SEC-2026-V5",
+          "citation": "sample_6.pdf, page 15 | section: Section 23: KYC & Security FAQ Directory (Items 1 - 100) | policy ref: FB-POL-KYC-SEC-2026-V5",
+          "quote": "Q046: What Officially Valid Documents (OVD) are accepted for KYC? (Security case 46) Under Section 2, FinBase accepts 5 OVDs: Aadhaar Card, PAN Card, Passport, Driving License, and Voter ID Card. [Reference KYC & Security Manual: Clause SEC"
+        }
+      ]
+    },
+    {
+      "id": "F_unsupported",
+      "question": "What is the CEO's personal annual salary?",
+      "retrieval_status": 200,
+      "evidence_status": "uncertain_evidence_only",
+      "relevant_evidence_found": true,
+      "top_sources": [
+        {
+          "source": "sample_5.pdf",
+          "page": 2,
+          "section": "Section 2: Borrower Eligibility Criteria",
+          "relevance": 0.3808,
+          "chunk_id": "chk_2fc7b9bd3e89217cb8af542e99849230",
+          "flags": [
+            "currency_glyph_encoding"
+          ],
+          "citation": "sample_5.pdf, page 2 | section: Section 2: Borrower Eligibility Criteria | policy ref: FB-POL-PL-2026-V4"
+        }
+      ],
+      "chat_status": 200,
+      "answer_status": "insufficient_evidence",
+      "abstained": true,
+      "provider": "none",
+      "answer": "The available evidence contains quality warnings (such as truncated/ambiguous amounts or extraction issues), so I canΓÇÖt confirm the exact figure from these documents.",
+      "citations": [
+        {
+          "chunk_id": "chk_2fc7b9bd3e89217cb8af542e99849230",
+          "source": "sample_5.pdf",
+          "page_number": 2,
+          "section": "Section 2: Borrower Eligibility Criteria",
+          "policy_reference": "FB-POL-PL-2026-V4",
+          "citation": "sample_5.pdf, page 2 | section: Section 2: Borrower Eligibility Criteria | policy ref: FB-POL-PL-2026-V4",
+          "quote": "ΓÇó Salaried Individuals:\nΓÇó Minimum net monthly in-hand salary of I25,000 credited directly via bank transfer (IMPS/NEFT/RTGS). Cash or bearer cheque salary disbursements are strictly inadmissible.\nΓÇó Minimum continuous employment of 6 months "
+        }
+      ]
+    },
+    {
+      "id": "G_unrelated",
+      "question": "What will the weather be tomorrow?",
+      "retrieval_status": 200,
+      "evidence_status": "no_relevant_evidence",
+      "relevant_evidence_found": false,
+      "top_sources": [],
+      "chat_status": 200,
+      "answer_status": "unsupported_question",
+      "abstained": true,
+      "provider": "none",
+      "answer": "I canΓÇÖt confirm this from the available FinBase policy documents. Please refer to the relevant FinBase policy document or support channel for a verified answer.",
+      "citations": []
+    }
+  ],
+  "grounding_and_abstention": {
+    "real_model_used": false,
+    "chat_endpoint_executed": true,
+    "retrieval_executed": true,
+    "observed_behavior": "With LLM_PROVIDER=none, /api/chat/ask returned controlled provider_unavailable/abstention responses (no fabricated answers). Retrieval returned relevant evidence for A-E, semantically related non-answering evidence for F (CEO salary), and no_relevant_evidence for G (weather).",
+    "citation_validation_live_model": "NOT TESTED (no live model)",
+    "conflict_financial_safety_live_model": "NOT TESTED with real model; existing mocked tests pass for conflict/uncertain/truncated/ambiguous cases."
+  },
+  "adapter_smoke_executed": {
+    "executed": true,
+    "method": "Local mock HTTP server + real OpenAICompatibleProvider/OllamaProvider HTTP calls",
+    "results": {
+      "openai_compatible_success": true,
+      "ollama_success": true,
+      "invalid_response": "controlled LLMProviderUnavailableError",
+      "timeout": "controlled LLMTimeoutError",
+      "connection_failure": "controlled LLMTimeoutError"
+    }
+  },
+  "frontend_backend_integration": {
+    "api_level": "PASS (TestClient real app): health/retrieval/chat endpoints executed; request/response schema compatible.",
+    "browser_e2e": "NOT EXECUTED (no browser automation). Frontend build/tests pass; UI states covered by mocked RTL tests."
+  },
+  "regression": {
+    "backend_pytest": {
+      "executed": true,
+      "command": "cd backend; $env:PYTHONPATH='.'; .\\.venv\\Scripts\\python.exe -m pytest -q",
+      "result": "PASS",
+      "passed": 279,
+      "warnings": 5
+    },
+    "frontend_tests": {
+      "executed": true,
+      "command": "cd frontend; npm.cmd run test",
+      "result": "PASS",
+      "passed": 9,
+      "failed": 0
+    },
+    "frontend_build": {
+      "executed": true,
+      "command": "cd frontend; npm.cmd run build",
+      "result": "PASS"
+    }
+  },
+  "data_integrity": {
+    "original_pdfs_modified": false,
+    "chunks_embeddings_manifest_validation_unchanged": true,
+    "chroma_rebuilt": false,
+    "pre_audit_hashes": [
+      "backend\\data\\processed\\chunks.jsonl|5BF6D3921561DB0255A3870E5EF9F54FFC362990DED96BA54A166D9D19770272|952322",
+      "backend\\data\\processed\\embeddings.npz|D2F2D22A9A6AB547BD4C57FB17AAC0CC38BD8DEC2993385CD012BA8931C06259|1819964",
+      "backend\\data\\processed\\embedding_manifest.json|8BBC95462432B0C9F0D2B3B7405050E72800ECD87C795C40F377DC0B5F8ECB3A|47898",
+      "backend\\reports\\dataset_validation.json|54F6E5035AC4077528C1044B0A5A4B5385D76B321B6796674583ECE79D6D576E|135986",
+      "backend\\data\\chroma_db\\chroma.sqlite3|0C733320DD8355F3AEB9B739EC0ACA5FB2B65FC2007028F894E5BDB885D6FE1D|10035200"
+    ],
+    "post_phase7_1_hashes": [
+      "backend\\data\\processed\\chunks.jsonl|5BF6D3921561DB0255A3870E5EF9F54FFC362990DED96BA54A166D9D19770272|952322",
+      "backend\\data\\processed\\embeddings.npz|D2F2D22A9A6AB547BD4C57FB17AAC0CC38BD8DEC2993385CD012BA8931C06259|1819964",
+      "backend\\data\\processed\\embedding_manifest.json|8BBC95462432B0C9F0D2B3B7405050E72800ECD87C795C40F377DC0B5F8ECB3A|47898",
+      "backend\\reports\\dataset_validation.json|54F6E5035AC4077528C1044B0A5A4B5385D76B321B6796674583ECE79D6D576E|135986",
+      "backend\\data\\chroma_db\\chroma.sqlite3|EA9356B48D1BC2358797E7617FF716513B27DE6EC5CC85173CD2E0FD6F1DBD9D|10035200"
+    ],
+    "current_hashes": [
+      "backend\\data\\processed\\chunks.jsonl|5BF6D3921561DB0255A3870E5EF9F54FFC362990DED96BA54A166D9D19770272|952322",
+      "backend\\data\\processed\\embeddings.npz|D2F2D22A9A6AB547BD4C57FB17AAC0CC38BD8DEC2993385CD012BA8931C06259|1819964",
+      "backend\\data\\processed\\embedding_manifest.json|8BBC95462432B0C9F0D2B3B7405050E72800ECD87C795C40F377DC0B5F8ECB3A|47898",
+      "backend\\reports\\dataset_validation.json|54F6E5035AC4077528C1044B0A5A4B5385D76B321B6796674583ECE79D6D576E|135986",
+      "backend\\data\\chroma_db\\chroma.sqlite3|56340175F04634CFC63B9CC146A0308E887767B76FF7F27D0D91E727E3232F92|10035200"
+    ],
+    "note": "Non-PDF artifact hashes for chunks/embeddings/manifest/validation unchanged vs baseline. Chroma sqlite byte hash changed due normal open; logical state previously verified unchanged (1083/384/same fingerprint)."
+  },
+  "remaining_blockers": [
+    "No real LLM runtime/model configured. Ollama not installed and service not reachable on 127.0.0.1:11434.",
+    "No OpenAI-compatible provider credentials configured (and none should be shared in chat).",
+    "Live end-to-end answer generation/citation-grounding with a real model cannot be marked PASS until a provider is configured and executed."
+  ],
+  "recommended_fixes": [
+    "Install Ollama locally, then pull a small model appropriate for RAM (e.g. llama3.2:3b or qwen2.5:3b) with user approval; do not download without approval.",
+    "Set backend/.env: LLM_PROVIDER=ollama, LLM_MODEL=<installed-model>, LLM_BASE_URL=http://127.0.0.1:11434 (optional), keep LLM_API_KEY empty.",
+    "Re-run Phase 7.2 live questions through /api/chat/ask and verify citations/conflicts/abstention with the real model.",
+    "Alternatively configure OpenAI-compatible provider via local backend/.env only (LLM_PROVIDER=openai_compatible, LLM_MODEL, LLM_BASE_URL, LLM_API_KEY) without committing secrets."
+  ],
+  "files_changed": [
+    "reports/phase7_2_live_llm_validation.md",
+    "reports/phase7_2_live_llm_validation.json"
+  ]
+}
