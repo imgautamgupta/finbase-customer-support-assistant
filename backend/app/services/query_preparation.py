@@ -10,6 +10,7 @@ when a caller explicitly supplies the previous question.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 
 from app.config import MAX_RETRIEVAL_QUERY_CHARS
@@ -80,8 +81,106 @@ def compose_followup_query(
     return normalize_query(f"{previous} {current}")
 
 
+_FD_CONTEXT_RE = re.compile(r"\bfixed\s+deposit(?:s)?\b")
+_FD_BROAD_RE = re.compile(r"\b(features?|benefits?|overview|details)\b")
+_UPI_CONTEXT_RE = re.compile(r"\bupi\b")
+_UPI_MISSING_CREDIT_RE = re.compile(
+    r"\b(?:receiver|recipient|beneficiary)\b"
+    r"|\b(?:does|did|has|have|is|was)(?:n['’]?t|\s+not)\s+"
+    r"(?:receive|received|get|got|credit(?:ed)?)\b"
+    r"|\bnot\s+(?:receive|received|credited)\b"
+)
+_CARD_CONTEXT_RE = re.compile(r"\b(cards?|credit|debit)\b")
+_CARD_LOSS_RE = re.compile(
+    r"\b(lost|stolen|los(?:e|ing)|freez(?:e|ing|en)|block(?:ed|ing|s)?|"
+    r"report(?:ing|ed|s)?|unauthori[sz]ed|fraud(?:ulent)?)\b"
+)
+_CARD_STRONG_RE = re.compile(
+    r"\b(fraud|zero\s+liability|helpline|unauthori[sz]ed(?:\s+(?:transaction|electronic|debit|card))?)\b"
+)
+
+_FD_VARIANTS = (
+    (
+        "fixed deposit features and benefits minimum deposit tenure interest rates "
+        "senior citizen additional interest premature withdrawal penalty tax saving "
+        "TDS Form 15G DICGC insurance"
+    ),
+    (
+        "fixed deposit benefits interest rates tenure buckets senior citizen additional "
+        "interest premature liquidation penalty tax saving TDS Form 15G"
+    ),
+)
+_UPI_VARIANTS = (
+    (
+        "UPI transaction successful beneficiary does not receive credit failed "
+        "transaction auto-reversal T+2 business days delayed reversal compensation"
+    ),
+    (
+        "money debited from customer account transaction fails beneficiary does not "
+        "receive credit mandatory auto-reversal TAT T+2 business days"
+    ),
+    (
+        "UPI payment successful beneficiary does not receive money failed transaction "
+        "dispute refund T+2 business days"
+    ),
+)
+_CARD_VARIANTS = (
+    (
+        "credit card lost stolen lose freeze block card report unauthorized transaction "
+        "fraud zero liability policy emergency card blocking protocols FinBase App "
+        "Security Freeze All Cards"
+    ),
+    (
+        "unauthorized electronic banking transactions zero liability fraud report "
+        "customer liability card blocking emergency helpline"
+    ),
+    (
+        "FinBase App Security toggle freeze all cards emergency account card blocking "
+        "protocols report fraud helpline card controls FinBase App Cards Controls"
+    ),
+)
+
+
+def expand_query_variants(
+    query: str,
+    previous_query: str | None = None,
+) -> list[str]:
+    """Return the original normalized query plus deterministic expansion variants.
+
+    Expansion only adds retrieval vocabulary for a small set of policy intents.
+    It preserves the original question as the first variant, never rewrites
+    financial values, and never stores state. The original question is always
+    embedded and returned first so callers can attribute results to it.
+    """
+
+    base = compose_followup_query(query, previous_query)
+    lowered = base.casefold()
+    variants = [base]
+
+    def add(candidate: str) -> None:
+        normalized = normalize_query(candidate)
+        if normalized not in variants:
+            variants.append(normalized)
+
+    if _FD_CONTEXT_RE.search(lowered) and _FD_BROAD_RE.search(lowered):
+        for variant in _FD_VARIANTS:
+            add(variant)
+
+    if _UPI_CONTEXT_RE.search(lowered) and _UPI_MISSING_CREDIT_RE.search(lowered):
+        for variant in _UPI_VARIANTS:
+            add(variant)
+
+    card_loss_context = bool(_CARD_CONTEXT_RE.search(lowered) and _CARD_LOSS_RE.search(lowered))
+    if card_loss_context or _CARD_STRONG_RE.search(lowered):
+        for variant in _CARD_VARIANTS:
+            add(variant)
+
+    return variants
+
+
 __all__ = [
     "QueryPreparationError",
     "compose_followup_query",
+    "expand_query_variants",
     "normalize_query",
 ]

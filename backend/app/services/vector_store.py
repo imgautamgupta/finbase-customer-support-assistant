@@ -22,8 +22,10 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import threading
 from collections import Counter
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -714,6 +716,7 @@ def clear_chroma_system_cache() -> None:
     from chromadb.api.shared_system_client import SharedSystemClient
 
     SharedSystemClient.clear_system_cache()
+    clear_vector_store_service_cache()
 
 
 # ---------------------------------------------------------------------------
@@ -749,16 +752,14 @@ class VectorStoreService:
         self.embedding_dimension = embedding_dimension
         self.embedding_model = embedding_model.strip()
         self._client: Any | None = None
+        self._query_collection: Any | None = None
+        self._collection_lock = threading.Lock()
 
     @classmethod
     def from_settings(cls, settings: Settings | None = None) -> "VectorStoreService":
-        settings = settings or get_settings()
-        return cls(
-            db_dir=settings.chroma_db_dir,
-            collection_name=settings.chroma_collection_name,
-            embedding_dimension=settings.embedding_dimension,
-            embedding_model=settings.embedding_model,
-        )
+        """Return the process-level store for these settings (shared client)."""
+
+        return get_vector_store_service_from_settings(settings or get_settings())
 
     # -- ChromaDB lifecycle -------------------------------------------------
 
@@ -832,6 +833,47 @@ class VectorStoreService:
                 f"{self.db_dir}: {exc}"
             ) from exc
 
+    def _invalidate_query_collection(self) -> None:
+        with self._collection_lock:
+            self._query_collection = None
+
+    def _get_query_collection(self) -> Any:
+        """Resolve and validate the collection once, then reuse the handle."""
+
+        cached = self._query_collection
+        if cached is not None:
+            return cached
+        with self._collection_lock:
+            if self._query_collection is not None:
+                return self._query_collection
+            if not self.collection_exists():
+                raise VectorStoreInitError(
+                    f"ChromaDB collection {self.collection_name!r} is not available in "
+                    f"{self.db_dir}. Build the persistent index first with "
+                    "`python -m app.scripts.index_documents`."
+                )
+            collection = self._get_existing_collection()
+            if collection is None:
+                raise VectorStoreInitError(
+                    f"ChromaDB collection {self.collection_name!r} could not be opened in "
+                    f"{self.db_dir}."
+                )
+            self._guard_existing_collection(collection)
+            self._query_collection = collection
+            return collection
+
+    def warm_up(self) -> bool:
+        """Open and validate the existing read-only collection without writing.
+
+        Returns ``False`` when the database or collection is missing; the
+        directory is never created by this method.
+        """
+
+        if not self.collection_exists():
+            return False
+        self._get_query_collection()
+        return True
+
     @staticmethod
     def _collection_space(collection: Any) -> str | None:
         try:
@@ -890,6 +932,7 @@ class VectorStoreService:
                 f"Could not create ChromaDB collection {self.collection_name!r} in "
                 f"{self.db_dir}: {exc}"
             ) from exc
+        self._invalidate_query_collection()
         return collection
 
     # -- Input validation ---------------------------------------------------
@@ -1021,19 +1064,7 @@ class VectorStoreService:
         if not np.all(np.isfinite(vector)):
             raise VectorStoreInputError("query_embedding contains non-finite values.")
 
-        if not self.collection_exists():
-            raise VectorStoreInitError(
-                f"ChromaDB collection {self.collection_name!r} is not available in "
-                f"{self.db_dir}. Build the persistent index first with "
-                "`python -m app.scripts.index_documents`."
-            )
-        collection = self._get_existing_collection()
-        if collection is None:
-            raise VectorStoreInitError(
-                f"ChromaDB collection {self.collection_name!r} could not be opened in "
-                f"{self.db_dir}."
-            )
-        self._guard_existing_collection(collection)
+        collection = self._get_query_collection()
         try:
             total = int(collection.count())
         except Exception as exc:
@@ -1290,6 +1321,7 @@ class VectorStoreService:
         if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 1:
             raise VectorStoreInputError("batch_size must be a positive integer.")
         self._validate_inputs_for_service(inputs)
+        self._invalidate_query_collection()
         chunk_ids = inputs.chunk_ids
         texts = [chunk.text for chunk in inputs.chunks]
         embeddings32 = np.ascontiguousarray(inputs.embeddings, dtype=np.float32)
@@ -1971,6 +2003,51 @@ class VectorStoreService:
         )
 
 
+# ---------------------------------------------------------------------------
+# Process-level store/client reuse
+# ---------------------------------------------------------------------------
+
+_VECTOR_STORE_FACTORY_LOCK = threading.Lock()
+
+
+@lru_cache(maxsize=8)
+def _cached_vector_store_service(
+    db_dir: str,
+    collection_name: str,
+    embedding_dimension: int,
+    embedding_model: str,
+) -> VectorStoreService:
+    return VectorStoreService(
+        db_dir=db_dir,
+        collection_name=collection_name,
+        embedding_dimension=embedding_dimension,
+        embedding_model=embedding_model,
+    )
+
+
+def get_vector_store_service_from_settings(
+    settings: Settings | None = None,
+) -> VectorStoreService:
+    """Return one cached VectorStoreService (and Chroma client) per configuration."""
+
+    resolved = settings or get_settings()
+    db_dir = str(Path(resolved.chroma_db_dir).expanduser().resolve())
+    with _VECTOR_STORE_FACTORY_LOCK:
+        return _cached_vector_store_service(
+            db_dir,
+            resolved.chroma_collection_name,
+            resolved.embedding_dimension,
+            resolved.embedding_model,
+        )
+
+
+def clear_vector_store_service_cache() -> None:
+    """Drop cached stores so the next request reopens ChromaDB from disk."""
+
+    with _VECTOR_STORE_FACTORY_LOCK:
+        _cached_vector_store_service.cache_clear()
+
+
 __all__ = [
     "ALWAYS_PRESENT_METADATA_KEYS",
     "COSINE_SPACE",
@@ -1996,8 +2073,10 @@ __all__ = [
     "build_quality_findings",
     "chunk_content_type",
     "clear_chroma_system_cache",
+    "clear_vector_store_service_cache",
     "compute_source_fingerprint",
     "derive_data_quality_flags",
+    "get_vector_store_service_from_settings",
     "load_index_inputs",
     "load_validation_report",
     "validate_collection_name",

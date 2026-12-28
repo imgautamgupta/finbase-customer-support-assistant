@@ -21,6 +21,8 @@ SETTINGS_ENV_VARS = (
     "EMBEDDING_BATCH_SIZE",
     "EMBEDDING_DEVICE",
     "EMBEDDING_LOCAL_FILES_ONLY",
+    "EMBEDDING_CPU_THREADS",
+    "EMBEDDING_PRELOAD",
     "PROCESSED_DATA_DIR",
     "CHROMA_DB_DIR",
     "CHROMA_COLLECTION_NAME",
@@ -30,6 +32,7 @@ SETTINGS_ENV_VARS = (
     "RETRIEVAL_CANDIDATE_POOL_SIZE",
     "RETRIEVAL_FLAGGED_PENALTY",
     "RETRIEVAL_DUPLICATE_THRESHOLD",
+    "ANSWER_MIN_RELEVANCE",
     "LLM_PROVIDER",
     "LLM_MODEL",
     "LLM_API_KEY",
@@ -143,7 +146,43 @@ def test_phase_3_defaults_are_configured() -> None:
     assert settings.embedding_dimension == 384
     assert settings.embedding_batch_size == 32
     assert settings.embedding_device == "cpu"
+    assert settings.embedding_cpu_threads == 1
+    assert settings.embedding_preload is False
     assert settings.processed_data_dir.parts[-2:] == ("data", "processed")
+
+
+def test_embedding_runtime_values_load_from_dotenv_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_file = _write_env_file(
+        tmp_path,
+        "EMBEDDING_CPU_THREADS=2\nEMBEDDING_PRELOAD=true\n",
+    )
+    monkeypatch.setenv("EMBEDDING_CPU_THREADS", "3")
+
+    settings = load_settings(env_file=env_file)
+
+    assert settings.embedding_cpu_threads == 3
+    assert settings.embedding_preload is True
+
+
+@pytest.mark.parametrize("raw_threads", ["0", "65", "many"])
+def test_invalid_embedding_cpu_threads_raises_clear_error(
+    raw_threads: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("EMBEDDING_CPU_THREADS", raw_threads)
+
+    with pytest.raises(ValueError, match="EMBEDDING_CPU_THREADS"):
+        load_settings(env_file=tmp_path / "missing.env")
+
+
+def test_invalid_embedding_preload_raises_clear_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("EMBEDDING_PRELOAD", "sometimes")
+
+    with pytest.raises(ValueError, match="EMBEDDING_PRELOAD"):
+        load_settings(env_file=tmp_path / "missing.env")
 
 
 def test_phase_3_values_load_from_dotenv_file(
@@ -365,3 +404,77 @@ def test_retrieval_candidate_pool_must_cover_top_k(
 
     with pytest.raises(ValueError, match="RETRIEVAL_CANDIDATE_POOL_SIZE"):
         load_settings(env_file=tmp_path / "missing.env")
+
+
+def test_phase_a_answer_threshold_default_is_configured() -> None:
+    settings = Settings()
+
+    assert settings.answer_min_relevance == 0.45
+    assert settings.answer_min_relevance >= settings.retrieval_min_relevance
+
+
+def test_answer_threshold_loads_from_dotenv_file(tmp_path: Path) -> None:
+    env_file = _write_env_file(
+        tmp_path,
+        "RETRIEVAL_MIN_RELEVANCE=0.40\nANSWER_MIN_RELEVANCE=0.55\n",
+    )
+
+    settings = load_settings(env_file=env_file)
+
+    assert settings.retrieval_min_relevance == 0.40
+    assert settings.answer_min_relevance == 0.55
+
+
+def test_answer_threshold_process_env_overrides_dotenv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    env_file = _write_env_file(tmp_path, "ANSWER_MIN_RELEVANCE=0.55\n")
+    monkeypatch.setenv("ANSWER_MIN_RELEVANCE", "0.60")
+
+    settings = load_settings(env_file=env_file)
+
+    assert settings.answer_min_relevance == 0.60
+
+
+@pytest.mark.parametrize("answer_threshold", [0.35, 0.45])
+def test_answer_threshold_equal_to_or_above_retrieval_floor_is_accepted(
+    answer_threshold: float,
+) -> None:
+    settings = Settings(
+        retrieval_min_relevance=0.35,
+        answer_min_relevance=answer_threshold,
+    )
+
+    assert settings.answer_min_relevance == answer_threshold
+
+
+def test_answer_threshold_rejects_value_below_retrieval_floor() -> None:
+    with pytest.raises(ValueError, match="ANSWER_MIN_RELEVANCE"):
+        Settings(retrieval_min_relevance=0.35, answer_min_relevance=0.34)
+
+    with pytest.raises(ValueError, match="ANSWER_MIN_RELEVANCE"):
+        Settings(retrieval_min_relevance=0.50, answer_min_relevance=0.45)
+
+
+@pytest.mark.parametrize(
+    "value, message",
+    [
+        ("-0.01", "ANSWER_MIN_RELEVANCE"),
+        ("1.01", "ANSWER_MIN_RELEVANCE"),
+        ("nan", "ANSWER_MIN_RELEVANCE"),
+        ("inf", "ANSWER_MIN_RELEVANCE"),
+        ("not-a-number", "ANSWER_MIN_RELEVANCE"),
+    ],
+)
+def test_invalid_answer_threshold_values_raise_clear_errors(
+    value: str, message: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANSWER_MIN_RELEVANCE", value)
+
+    with pytest.raises(ValueError, match=message):
+        load_settings(env_file=tmp_path / "missing.env")
+
+
+def test_answer_threshold_rejects_bool_and_nan_in_direct_settings() -> None:
+    with pytest.raises(ValueError, match="ANSWER_MIN_RELEVANCE"):
+        Settings(answer_min_relevance=True)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="ANSWER_MIN_RELEVANCE"):
+        Settings(answer_min_relevance=float("nan"))

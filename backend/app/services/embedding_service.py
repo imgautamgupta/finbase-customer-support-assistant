@@ -28,6 +28,49 @@ from app.schemas.document_schema import DocumentCategory
 EMBEDDINGS_FILENAME = "embeddings.npz"
 EMBEDDING_MANIFEST_FILENAME = "embedding_manifest.json"
 DEFAULT_LOCAL_FILES_ONLY = False
+DEFAULT_CPU_THREADS = 1
+_THREAD_ENV_VARS = (
+    "OMP_NUM_THREADS",
+    "MKL_NUM_THREADS",
+    "OPENBLAS_NUM_THREADS",
+    "NUMEXPR_NUM_THREADS",
+    "VECLIB_MAXIMUM_THREADS",
+)
+_OFFLINE_ENV_VARS = ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE")
+
+
+def _configure_model_runtime(cpu_threads: int, *, local_files_only: bool) -> None:
+    """Bound CPU thread pools before the model runtime is imported.
+
+    The default torch/OpenMP thread pool sizes itself to the host core count,
+    which on small containers adds per-thread memory arenas and contention for
+    a tiny MiniLM model. Limiting threads keeps inference deterministic and
+    lowers peak RSS. Environment defaults respect explicit operator overrides;
+    torch is also configured directly when it is available.
+    """
+
+    threads = max(1, int(cpu_threads))
+    thread_value = str(threads)
+    for name in _THREAD_ENV_VARS:
+        os.environ.setdefault(name, thread_value)
+    os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+    if local_files_only:
+        # The model must already be in the local cache; avoid hub network calls.
+        for name in _OFFLINE_ENV_VARS:
+            os.environ.setdefault(name, "1")
+    try:
+        import torch
+    except Exception:
+        return
+    for setter_name in ("set_num_threads", "set_num_interop_threads"):
+        setter = getattr(torch, setter_name, None)
+        if not callable(setter):
+            continue
+        try:
+            setter(threads)
+        except Exception:
+            # Inter-op threads can only be configured once per process.
+            pass
 
 
 class EmbeddingError(RuntimeError):
@@ -50,6 +93,7 @@ class EmbeddingService:
         expected_dimension: int = 384,
         normalize_embeddings: bool = True,
         local_files_only: bool = DEFAULT_LOCAL_FILES_ONLY,
+        cpu_threads: int = DEFAULT_CPU_THREADS,
         model: Any | None = None,
     ) -> None:
         if not isinstance(model_name, str) or not model_name.strip():
@@ -60,12 +104,19 @@ class EmbeddingService:
             raise EmbeddingInputError("batch_size must be a positive integer.")
         if not isinstance(expected_dimension, int) or expected_dimension < 1:
             raise EmbeddingInputError("expected_dimension must be a positive integer.")
+        if (
+            isinstance(cpu_threads, bool)
+            or not isinstance(cpu_threads, int)
+            or cpu_threads < 1
+        ):
+            raise EmbeddingInputError("cpu_threads must be a positive integer.")
         self.model_name = model_name.strip()
         self.device = device.strip()
         self.batch_size = batch_size
         self.expected_dimension = expected_dimension
         self.normalize_embeddings = bool(normalize_embeddings)
         self.local_files_only = bool(local_files_only)
+        self.cpu_threads = cpu_threads
         self._model = model
         self._model_lock = threading.Lock()
         self._load_count = 0
@@ -107,6 +158,9 @@ class EmbeddingService:
         with self._model_lock:
             if self._model is not None:
                 return self._model
+            _configure_model_runtime(
+                self.cpu_threads, local_files_only=self.local_files_only
+            )
             try:
                 from sentence_transformers import SentenceTransformer
             except ImportError as exc:  # pragma: no cover - depends on environment
@@ -132,6 +186,9 @@ class EmbeddingService:
                     f"Model {self.model_name!r} produces dimension {actual_dimension}, "
                     f"but EMBEDDING_DIMENSION is {self.expected_dimension}."
                 )
+            eval_method = getattr(model, "eval", None)
+            if callable(eval_method):
+                eval_method()
             self._model = model
             self._load_count += 1
             return model
@@ -166,7 +223,7 @@ class EmbeddingService:
         try:
             raw = model.encode(
                 batch,
-                batch_size=self.batch_size,
+                batch_size=min(self.batch_size, len(batch)),
                 convert_to_numpy=True,
                 normalize_embeddings=self.normalize_embeddings,
                 show_progress_bar=False,
@@ -194,6 +251,14 @@ class EmbeddingService:
                 )
         return vectors
 
+    def _ensure_model_dimension(self, model: Any) -> None:
+        actual_dimension = self._model_dimension(model)
+        if actual_dimension is not None and actual_dimension != self.expected_dimension:
+            raise EmbeddingError(
+                f"Model dimension {actual_dimension} does not match expected "
+                f"dimension {self.expected_dimension}."
+            )
+
     def embed_texts(self, texts: Sequence[str]) -> np.ndarray:
         """Embed a sequence of non-empty strings in batches.
 
@@ -202,12 +267,7 @@ class EmbeddingService:
 
         items = self._validate_texts(texts)
         model = self._load_model()
-        actual_dimension = self._model_dimension(model)
-        if actual_dimension is not None and actual_dimension != self.expected_dimension:
-            raise EmbeddingError(
-                f"Model dimension {actual_dimension} does not match expected "
-                f"dimension {self.expected_dimension}."
-            )
+        self._ensure_model_dimension(model)
         batches: list[np.ndarray] = []
         for start in range(0, len(items), self.batch_size):
             batch = items[start : start + self.batch_size]
@@ -242,11 +302,20 @@ class EmbeddingService:
         return self.embed_texts(texts)
 
     def embed_query(self, query: str) -> np.ndarray:
-        """Embed one query string (for later retrieval phases)."""
+        """Embed one query string for retrieval without batching intermediates."""
 
         if not isinstance(query, str) or not query.strip():
             raise EmbeddingInputError("query must be a non-empty string.")
-        return self.embed_texts([query])[0]
+        model = self._load_model()
+        self._ensure_model_dimension(model)
+        return self._encode_batch(model, [query])[0]
+
+    def preload(self) -> "EmbeddingService":
+        """Load the model once and return this reusable service instance."""
+
+        model = self._load_model()
+        self._ensure_model_dimension(model)
+        return self
 
 
 # ---------------------------------------------------------------------------
@@ -255,16 +324,15 @@ class EmbeddingService:
 
 
 @lru_cache(maxsize=8)
-def get_embedding_service(
-    model_name: str = "sentence-transformers/all-MiniLM-L6-v2",
-    device: str = "cpu",
-    batch_size: int = 32,
-    expected_dimension: int = 384,
-    normalize_embeddings: bool = True,
-    local_files_only: bool = DEFAULT_LOCAL_FILES_ONLY,
+def _cached_embedding_service(
+    model_name: str,
+    device: str,
+    batch_size: int,
+    expected_dimension: int,
+    normalize_embeddings: bool,
+    local_files_only: bool,
+    cpu_threads: int,
 ) -> EmbeddingService:
-    """Return a cached, reusable :class:`EmbeddingService` per configuration."""
-
     return EmbeddingService(
         model_name=model_name,
         device=device,
@@ -272,7 +340,38 @@ def get_embedding_service(
         expected_dimension=expected_dimension,
         normalize_embeddings=normalize_embeddings,
         local_files_only=local_files_only,
+        cpu_threads=cpu_threads,
     )
+
+
+_EMBEDDING_SERVICE_FACTORY_LOCK = threading.Lock()
+
+
+def get_embedding_service(
+    model_name: str = "sentence-transformers/all-MiniLM-L6-v2",
+    device: str = "cpu",
+    batch_size: int = 32,
+    expected_dimension: int = 384,
+    normalize_embeddings: bool = True,
+    local_files_only: bool = DEFAULT_LOCAL_FILES_ONLY,
+    cpu_threads: int = DEFAULT_CPU_THREADS,
+) -> EmbeddingService:
+    """Return a cached, reusable :class:`EmbeddingService` per configuration.
+
+    The factory lock prevents two concurrent first requests from constructing
+    two separate services (and therefore loading two copies of the model).
+    """
+
+    with _EMBEDDING_SERVICE_FACTORY_LOCK:
+        return _cached_embedding_service(
+            model_name,
+            device,
+            batch_size,
+            expected_dimension,
+            normalize_embeddings,
+            local_files_only,
+            cpu_threads,
+        )
 
 
 def get_embedding_service_from_settings(settings: Settings | None = None) -> EmbeddingService:
@@ -285,13 +384,15 @@ def get_embedding_service_from_settings(settings: Settings | None = None) -> Emb
         batch_size=settings.embedding_batch_size,
         expected_dimension=settings.embedding_dimension,
         local_files_only=settings.embedding_local_files_only,
+        cpu_threads=getattr(settings, "embedding_cpu_threads", DEFAULT_CPU_THREADS),
     )
 
 
 def clear_embedding_service_cache() -> None:
     """Clear cached services (useful for tests and deliberate model reloads)."""
 
-    get_embedding_service.cache_clear()
+    with _EMBEDDING_SERVICE_FACTORY_LOCK:
+        _cached_embedding_service.cache_clear()
 
 
 # ---------------------------------------------------------------------------

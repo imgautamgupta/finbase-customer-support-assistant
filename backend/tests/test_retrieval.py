@@ -19,9 +19,12 @@ from app.main import create_app
 from app.schemas.chunk_schema import ChunkRecord
 from app.schemas.retrieval_schema import RetrievalRequest
 from app.services.embedding_service import EmbeddingService
+from app.services.answer_generation_service import assess_evidence
+from app.services.evidence_classification import classify_non_supporting
 from app.services.query_preparation import (
     QueryPreparationError,
     compose_followup_query,
+    expand_query_variants,
     normalize_query,
 )
 from app.services.retrieval_service import (
@@ -886,3 +889,281 @@ def test_real_corpus_retrieval_covers_all_six_pdfs_and_quality_flags() -> None:
     )
     assert suspicious.relevant_evidence_found is True
     assert any(FLAG_SUSPICIOUS_TEXT_PAGE in r.data_quality_flags for r in suspicious.results)
+
+    # Phase A target questions against the read-only real index. These assert
+    # retrieval composition and evidence assessment only (no LLM/network call).
+    target_cases = [
+        {
+            "question": "What are the features and benefits of a fixed deposit?",
+            "expected_top_ids": {
+                "chk_dfde25939c52b3d0ce7a219f9236e9ee",
+                "chk_fca2bae25a9ddbdb379081f60ddb3900",
+            },
+            "text_terms": ["senior citizen", "tds"],
+        },
+        {
+            "question": (
+                "What happens if my UPI transaction is successful but the receiver "
+                "doesn't receive the money?"
+            ),
+            "expected_top_ids": {
+                "chk_008bbe5d20f31db2b86dbebc3b52945d",
+                "chk_791e71443bfa2fd120f22fb83832556f",
+            },
+            "text_terms": ["t+2 business days", "reversed"],
+        },
+        {
+            "question": "What should I do if my credit card is lost or stolen?",
+            "expected_top_ids": {
+                "chk_1d867fb9838dd22a7380c1cfcdb2e0a2",
+                "chk_47a893a34b70fb19df72970d2379b4e4",
+            },
+            "text_terms": ["freeze all cards", "1800-fin-base"],
+        },
+    ]
+    for case in target_cases:
+        question = case["question"]
+        variants = expand_query_variants(question)
+        assert variants[0] == question
+        assert len(variants) > 1
+        response = service.search(question=question, top_k=5)
+        assert response.prepared_query == question
+        assert response.expanded_queries == variants[1:]
+        assert response.relevant_evidence_found is True
+        assert response.results
+
+        ids = {result.chunk_id for result in response.results}
+        assert case["expected_top_ids"] <= ids, (question, ids)
+        supporting = [
+            result
+            for result in response.results
+            if classify_non_supporting(result.text, result.content_type) is None
+        ]
+        assert supporting
+        assert any(
+            result.relevance_score >= 0.45 and not result.needs_manual_review
+            for result in supporting
+        ), question
+        combined = "\n".join(result.text for result in supporting).lower()
+        assert all(term in combined for term in case["text_terms"]), (question, combined[:500])
+        assessment = assess_evidence(response, question, min_relevance=0.45)
+        assert assessment.status == "answered", (question, assessment)
+        assert assessment.abstain is False
+
+    upi_response = service.search(
+        question=target_cases[1]["question"], top_k=5
+    )
+    orphan = next(
+        result for result in upi_response.results
+        if result.chunk_id.startswith("chk_187ebae0")
+    )
+    assert classify_non_supporting(orphan.text, orphan.content_type) == "orphan_lead_in"
+
+    fd_response = service.search(question=target_cases[0]["question"], top_k=5)
+    heading = next(
+        result for result in fd_response.results
+        if result.chunk_id.startswith("chk_fcff4fd4")
+    )
+    assert classify_non_supporting(heading.text, heading.content_type) == "heading_only"
+
+
+# ---------------------------------------------------------------------------
+# Phase A: query expansion, multi-query merge, dedupe and domain guard
+# ---------------------------------------------------------------------------
+
+
+def test_expand_query_variants_for_target_intents_preserves_original_question() -> None:
+    cases = [
+        (
+            "What are the features and benefits of a fixed deposit?",
+            ["fixed deposit", "benefit"],
+        ),
+        (
+            "What happens if my UPI transaction is successful but the receiver doesn't receive the money?",
+            ["upi", "auto-reversal", "t+2"],
+        ),
+        (
+            "What should I do if my credit card is lost or stolen?",
+            ["credit card", "freeze", "block", "report", "fraud", "zero liability", "helpline"],
+        ),
+        (
+            "I lost my debit card and want to block it",
+            ["freeze", "block", "report", "unauthorized transaction", "helpline"],
+        ),
+        (
+            "There is an unauthorized transaction on my card, please report fraud",
+            ["unauthorized", "fraud", "zero liability", "helpline"],
+        ),
+        (
+            "My card was frozen and I need the freeze helpline",
+            ["freeze", "helpline"],
+        ),
+    ]
+    for question, expected_terms in cases:
+        variants = expand_query_variants(question)
+        assert variants[0] == question
+        assert len(variants) > 1
+        combined = " ".join(variants[1:]).lower()
+        for term in expected_terms:
+            assert term in combined, (question, term, combined)
+
+
+def test_multi_query_expansion_merges_best_score_and_blocks_unrelated_domain(
+    tmp_path: Path,
+) -> None:
+    chunks = [
+        _chunk(
+            chunk_id="fd_merged",
+            source="sample_1.pdf",
+            page_number=2,
+            section="Fixed Deposits",
+            policy_reference="FINBASE-WLTH-001",
+            chunk_index=0,
+            category="fixed_deposits_wealth",
+            text="Fixed deposits offer flexible tenure and premature withdrawal benefits.",
+        ),
+        _chunk(
+            chunk_id="fd_expansion_only",
+            source="sample_1.pdf",
+            page_number=3,
+            section="Fixed Deposits",
+            policy_reference="FINBASE-WLTH-001",
+            chunk_index=1,
+            category="fixed_deposits_wealth",
+            text="Fixed deposit senior citizen additional interest and tax saving benefits.",
+        ),
+        _chunk(
+            chunk_id="unrelated_savings",
+            source="sample_4.pdf",
+            page_number=4,
+            section="Savings Account",
+            policy_reference="FINBASE-SAV-001",
+            chunk_index=2,
+            category="savings_banking",
+            text="Savings account interest rates and debit card fees are listed here.",
+        ),
+    ]
+    embeddings = [_unit({10: 1.0}), _unit({20: 1.0}), _unit({30: 1.0})]
+    db_dir = _seed_collection(tmp_path=tmp_path, chunks=chunks, embeddings=embeddings)
+    question = "What are the features and benefits of a fixed deposit?"
+    variants = expand_query_variants(question)
+    assert len(variants) == 3
+    mapping = {
+        variants[0]: _unit({10: 1.0}),
+        variants[1]: _unit({10: 0.5, 20: 0.5}),
+        variants[2]: _unit({20: 0.62, 30: 0.38}),
+    }
+    fake = FakeEmbeddingService(mapping)
+    service = RetrievalService(
+        settings=_settings_for_db(db_dir, retrieval_top_k=5),
+        embedding_service=fake,
+        vector_store=VectorStoreService(
+            db_dir=db_dir,
+            collection_name="retrieval_test_chunks",
+            embedding_dimension=DIM,
+        ),
+    )
+
+    response = service.search(question=question)
+
+    assert fake.calls == variants
+    assert response.prepared_query == question
+    assert response.expanded_queries == variants[1:]
+    ids = [result.chunk_id for result in response.results]
+    assert ids.count("fd_merged") == 1
+    assert "fd_expansion_only" in ids
+    # The expansion variant's score for the original match must not replace its
+    # better original-query relevance.
+    merged = next(result for result in response.results if result.chunk_id == "fd_merged")
+    assert merged.relevance_score > 0.999
+    # The savings chunk is close to an expansion vector but lacks fixed-deposit
+    # domain terms, so the expansion guard rejects it.
+    assert "unrelated_savings" not in ids
+
+
+def test_faq_variants_collapse_while_distinct_sections_remain(tmp_path: Path) -> None:
+    chunks = [
+        _chunk(
+            chunk_id="faq_variant_a",
+            source="sample_1.pdf",
+            page_number=8,
+            section="3. FAQ",
+            policy_reference="FINBASE-WLTH-001",
+            clause_references=["WLTH-POL-001"],
+            chunk_index=0,
+            category="fixed_deposits_wealth",
+            text=(
+                "Q001: What is the senior citizen FD rate? (Wealth product query 1) "
+                "Senior citizens get 0.50% extra over 7.50% p.a. [Reference: Clause WLTH-POL-001].\n\n"
+                "• Switch Route: NPCI UPI 2.0 Central Clearing Switch node 2.\n"
+                "• Reconciliation code: Auto-reconciled under batch job PAY-REC-0001."
+            ),
+        ),
+        _chunk(
+            chunk_id="faq_variant_b",
+            source="sample_1.pdf",
+            page_number=18,
+            section="3. FAQ",
+            policy_reference="FINBASE-WLTH-001",
+            clause_references=["WLTH-POL-011"],
+            chunk_index=1,
+            category="fixed_deposits_wealth",
+            text=(
+                "Q011: What is the senior citizen FD rate? (Wealth product query 11) "
+                "Senior citizens get 0.50% extra over 7.50% p.a. [Reference: Clause WLTH-POL-011].\n\n"
+                "• Switch Route: NPCI UPI 2.0 Central Clearing Switch node 3."
+            ),
+        ),
+        _chunk(
+            chunk_id="faq_distinct",
+            source="sample_1.pdf",
+            page_number=9,
+            section="3. FAQ",
+            policy_reference="FINBASE-WLTH-001",
+            clause_references=["WLTH-POL-025"],
+            chunk_index=2,
+            category="fixed_deposits_wealth",
+            text=(
+                "Q025: What is the premature withdrawal penalty? (Wealth product query 25) "
+                "Premature withdrawal attracts a 1.00% penalty deducted from the applicable rate."
+            ),
+        ),
+        _chunk(
+            chunk_id="section_distinct",
+            source="sample_1.pdf",
+            page_number=3,
+            section="Premature Withdrawal & Penalties",
+            policy_reference="FINBASE-WLTH-001",
+            chunk_index=3,
+            category="fixed_deposits_wealth",
+            text=(
+                "Premature withdrawal penalty is 1.00% deducted from the applicable "
+                "interest rate for the period the deposit was held."
+            ),
+        ),
+    ]
+    embeddings = [
+        _unit({10: 1.0}),
+        _unit({10: 0.999, 11: 0.001}),
+        _unit({10: 0.95, 12: 0.05}),
+        _unit({10: 0.90, 13: 0.10}),
+    ]
+    db_dir = _seed_collection(tmp_path=tmp_path, chunks=chunks, embeddings=embeddings)
+    service = RetrievalService(
+        settings=_settings_for_db(db_dir, retrieval_top_k=5),
+        embedding_service=FakeEmbeddingService({"fixed deposit senior citizen rate penalty": _unit({10: 1.0})}),
+        vector_store=VectorStoreService(
+            db_dir=db_dir,
+            collection_name="retrieval_test_chunks",
+            embedding_dimension=DIM,
+        ),
+    )
+
+    response = service.search(question="fixed deposit senior citizen rate penalty", top_k=5)
+
+    ids = [result.chunk_id for result in response.results]
+    assert "faq_variant_a" in ids
+    assert "faq_variant_b" not in ids
+    assert "faq_distinct" in ids
+    assert "section_distinct" in ids
+    assert response.duplicates_collapsed >= 1

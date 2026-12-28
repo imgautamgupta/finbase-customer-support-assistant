@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, HTTPException, Request, status
 
 from app.schemas.answer_schema import AnswerRequest, AnswerResponse
@@ -19,6 +21,7 @@ from app.services.retrieval_service import (
 )
 
 router = APIRouter(prefix="/api/chat", tags=["Chat"])
+logger = logging.getLogger(__name__)
 
 
 @router.post(
@@ -40,8 +43,25 @@ def ask_question(request: Request, payload: AnswerRequest) -> AnswerResponse:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
     except AnswerProviderUnavailableError:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="The answer provider is unavailable or returned an invalid response.")
-    except AnswerCitationValidationError:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="The generated answer failed citation validation.")
+    except AnswerCitationValidationError as exc:
+        reason_code = getattr(exc, "reason_code", "citation_validation_failed")
+        stage = getattr(exc, "stage", "initial")
+        repair_attempted = bool(getattr(exc, "repair_attempted", False))
+        logger.warning(
+            "chat_answer_citation_validation_failed reason_code=%s stage=%s repair_attempted=%s",
+            reason_code,
+            stage,
+            str(repair_attempted).lower(),
+        )
+        detail = (
+            "The generated answer failed citation validation "
+            f"(reason_code={reason_code}, stage={stage}, "
+            f"repair_attempted={str(repair_attempted).lower()})."
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=detail,
+        ) from exc
     except LLMResponseFormatError:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="The answer provider returned an invalid response.")
     except RetrievalError:

@@ -39,6 +39,49 @@ def _configure_logging(debug: bool) -> None:
     logging.getLogger("app").setLevel(level)
 
 
+def _preload_runtime(settings: Settings) -> None:
+    """Load the embedding model and open the existing index once per worker.
+
+    Preloading keeps the first chat request fast (no request-time model load
+    or download) and surfaces configuration/memory problems during startup.
+    Failures are logged and deferred to the lazy request-time load so the
+    health endpoint remains available.
+    """
+
+    from app.services.embedding_service import get_embedding_service_from_settings
+    from app.services.vector_store import get_vector_store_service_from_settings
+
+    try:
+        embedding_service = get_embedding_service_from_settings(settings)
+        embedding_service.preload()
+        logger.info(
+            "Embedding model preloaded: %s (dimension=%s, cpu_threads=%s)",
+            settings.embedding_model,
+            embedding_service.dimension,
+            settings.embedding_cpu_threads,
+        )
+    except Exception:
+        logger.exception(
+            "Embedding model preload failed; the first embedding request will retry loading."
+        )
+    try:
+        vector_store = get_vector_store_service_from_settings(settings)
+        if vector_store.warm_up():
+            logger.info(
+                "Vector store collection preloaded: %s", settings.chroma_collection_name
+            )
+        else:
+            logger.warning(
+                "Vector store collection %s was not found under %s; retrieval will report unavailable.",
+                settings.chroma_collection_name,
+                settings.chroma_db_dir,
+            )
+    except Exception:
+        logger.exception(
+            "Vector store preload failed; the first retrieval request will retry opening it."
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Log application startup and shutdown for operational visibility."""
@@ -50,6 +93,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.app_version,
         settings.environment,
     )
+    if settings.embedding_preload:
+        logger.info("Preloading embedding model and vector store...")
+        _preload_runtime(settings)
     yield
     logger.info("Stopping %s", settings.app_name)
 

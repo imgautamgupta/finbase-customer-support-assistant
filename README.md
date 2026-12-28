@@ -407,9 +407,25 @@ Real `.env` files are **gitignored** and must never be committed. Commit only th
 | `EMBEDDING_DIMENSION` | `384` | Expected embedding dimension; model output is validated against it |
 | `EMBEDDING_BATCH_SIZE` | `32` | Embedding batch size (1-1024) |
 | `EMBEDDING_DEVICE` | `cpu` | Torch device for local inference |
+| `EMBEDDING_CPU_THREADS` | `1` | CPU threads for torch/OpenMP/MKL embedding inference (1-64); lower values reduce per-thread memory on small containers |
+| `EMBEDDING_PRELOAD` | `false` | When `true`, load the embedding model and open the existing ChromaDB collection once during startup instead of on the first request |
 | `PROCESSED_DATA_DIR` | `data/processed` | Output directory for `chunks.jsonl`, `embeddings.npz`, `embedding_manifest.json` (relative paths resolve against `backend/`; gitignored) |
 | `CHROMA_DB_DIR` | `data/chroma_db` | Phase 4 persistent ChromaDB database directory (resolved against `backend/`; kept outside the PDF directory; gitignored) |
 | `CHROMA_COLLECTION_NAME` | `finbase_policy_chunks` | Phase 4 ChromaDB collection name: 3-512 chars from `[A-Za-z0-9._-]`, alphanumeric start/end, no `..`, not an IPv4 address |
+| `RETRIEVAL_TOP_K` | `5` | Phase 5 maximum ranked chunks returned per retrieval request (1-20) |
+| `RETRIEVAL_MIN_RELEVANCE` | `0.35` | Phase 5 retrieval floor (`relevance_score = 1 - cosine_distance`); candidates below it are not returned (0.0-1.0) |
+| `RETRIEVAL_MAX_DISTANCE` | unset | Optional absolute cosine-distance cap (`0.0-2.0`); effective cap is the smaller of this and `1 - RETRIEVAL_MIN_RELEVANCE` |
+| `RETRIEVAL_CANDIDATE_POOL_SIZE` | `20` | Candidate pool queried before ranking/deduplication (1-100, at least `RETRIEVAL_TOP_K`) |
+| `RETRIEVAL_FLAGGED_PENALTY` | `0.02` | Ranking penalty applied to chunks with data-quality warnings (0.0-1.0) |
+| `RETRIEVAL_DUPLICATE_THRESHOLD` | `0.92` | Similarity threshold used to collapse repeated FAQ/boilerplate variants (0.5-1.0) |
+| `ANSWER_MIN_RELEVANCE` | `0.45` | Phase 6 answer evidence relevance threshold (0.0-1.0); must be greater than or equal to `RETRIEVAL_MIN_RELEVANCE` |
+| `LLM_PROVIDER` | `none` | Phase 6 provider: `none`, `openai_compatible`, or `ollama` |
+| `LLM_MODEL` | empty | Required when a real LLM provider is enabled |
+| `LLM_API_KEY` | empty | Provider API key (never commit real secrets) |
+| `LLM_BASE_URL` | empty | Required base URL for `openai_compatible`; optional override for `ollama` |
+| `LLM_TEMPERATURE` | `0.0` | Sampling temperature (0.0-2.0) |
+| `LLM_MAX_TOKENS` | `700` | Maximum generated tokens (1-4096) |
+| `LLM_TIMEOUT_SECONDS` | `30.0` | Provider request timeout in seconds (1-120) |
 
 How loading works (`backend/app/config.py`):
 
@@ -591,6 +607,7 @@ Response shape (summary):
 {
   "original_query": "...",
   "prepared_query": "...",
+  "expanded_queries": [],
   "relevant_evidence_found": true,
   "has_quality_warnings": false,
   "only_uncertain_evidence": false,
@@ -631,6 +648,9 @@ Notes:
 - Chunks keep original text and metadata; no `I`->`₹` rewriting is performed.
 - Flagged evidence (`truncated_amount`, `ambiguous_table`, `currency_glyph_encoding`, `suspicious_text_page`) is returned with warnings and `is_reliable_for_exact_amount=false` (conservative metadata guard).
 - No-evidence responses return `relevant_evidence_found=false` and an explicit notice; the system must not guess.
+- Deterministic query expansion adds extra variants for fixed-deposit features/benefits, UPI missing-credit, and card loss/fraud intents. The original normalized question is always preserved as `prepared_query` and embedded first; additional variants are listed in `expanded_queries`. Matches from all variants are merged by `chunk_id` (best relevance kept), then ranked, filtered, deduplicated so repeated FAQ variants do not crowd out distinct policy sections, and domain-filtered so expansion vocabulary cannot pull in unrelated policy areas.
+- **Threshold policy:** `RETRIEVAL_MIN_RELEVANCE` (default `0.35`) is the retrieval floor for returning candidates. `ANSWER_MIN_RELEVANCE` (default `0.45`, validated to be `>= RETRIEVAL_MIN_RELEVANCE`) is the answer-evidence threshold: supporting evidence must meet it before an answer is generated. Chunks between the two thresholds remain visible as retrieval context but cannot authorize an answer alone. Neither threshold is silently lowered.
+- Chunks that are only headings/front matter, question-only FAQ stubs, or orphan lead-in fragments remain retrievable for context/transparency but are classified as non-supporting evidence; they are excluded from prompt answer evidence and can never satisfy or validate a citation.
 
 Example curl:
 
@@ -645,10 +665,12 @@ curl -X POST http://127.0.0.1:8000/api/retrieval/search \
 `POST /api/chat/ask` returns one grounded answer for one question (no conversation memory).
 
 - Retrieves evidence via existing Phase 5 retrieval service.
-- Builds a constrained prompt with retrieved chunks only.
+- Assesses evidence quality against supporting evidence that actually meets `ANSWER_MIN_RELEVANCE` (not an unrelated lower-ranked chunk), while keeping conservative abstention for exact-amount questions whose only supporting evidence has data-quality warnings.
+- Builds a constrained prompt with retrieved supporting chunks only (headings/front matter/question-only FAQ/orphan lead-ins are excluded as answer evidence).
 - Calls configured LLM provider (disabled by default; no paid API calls in tests/default config).
-- Validates citations against retrieved evidence; rejects fabricated/missing citations.
-- Abstains on no-evidence, insufficient/uncertain evidence, conflicting evidence, or provider unavailability.
+- Validates every citation against the currently retrieved chunks: the `chunk_id` must exist exactly, the quote must match the cited chunk (tolerating harmless whitespace/newline/quotation/markdown differences and comparing `I`/`₹` equivalently while displaying original source text), and the citation cannot rely on a heading/question-only/orphan fragment.
+- Allows at most one bounded citation-repair attempt using only the currently retrieved chunks and exact IDs. Failures return a safe structured diagnostic (`reason_code`, `stage`, `repair_attempted`) without exposing prompts, secrets, or raw model output.
+- Computes final warning/evidence status from cited evidence, blocks unexplained LLM downgrades from `answered` to `partially_answered` on clean evidence, and abstains on no-evidence, insufficient/uncertain exact-amount evidence, conflicting evidence, or provider unavailability.
 
 Example request:
 

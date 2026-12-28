@@ -32,6 +32,7 @@ from app.services.embedding_service import (
 from app.services.query_preparation import (
     QueryPreparationError,
     compose_followup_query,
+    expand_query_variants,
     normalize_query,
 )
 from app.services.vector_store import (
@@ -97,14 +98,40 @@ def _normalize_for_dedupe(text: str) -> str:
 def _dedupe_fingerprint(text: str) -> str:
     """Conservative near-duplicate fingerprint for repetitive FAQ boilerplate.
 
-    This removes only stable query/boilerplate markers (FAQ numbering and the
-    parenthesised "Operational inquiry N"/"Wealth product query N" markers) so
-    near-identical FAQ variants with different clause numbers can be collapsed.
-    It does not remove policy references, amounts, or substantive content.
+    FAQ variants repeat the same policy answer with different sequence numbers,
+    parenthesised case markers and generic trailing compliance bullets. For FAQ
+    chunks the fingerprint keeps the substantive question/answer portion while
+    normalizing sequence markers and clause numbers. Distinct policy sections,
+    amounts and answer content remain represented by their own fingerprints.
     """
     normalized = _normalize_for_dedupe(text)
+    is_faq = bool(re.match(r"^\s*q\d+\s*:", normalized))
+    if is_faq:
+        # FAQ bullet metadata is repeated compliance boilerplate, not the
+        # substantive policy answer; compare the core question/answer only.
+        normalized = re.split(r"\s*•\s*", normalized, maxsplit=1)[0]
     normalized = re.sub(r"^\s*q\d+\s*:\s*", "", normalized)
-    normalized = re.sub(r"\((?:operational inquiry|wealth product query)\s+\d+\)\s*", "", normalized)
+    normalized = re.sub(
+        r"\((?:operational inquiry|wealth product query|payment incident case|"
+        r"card operational case|security case)[^)]*\)\s*",
+        "",
+        normalized,
+    )
+    # FAQ reference clause IDs differ only by sequence number for repeated
+    # variants of the same policy answer; normalize them for duplicate grouping.
+    normalized = re.sub(
+        r"(clause\s+[a-z0-9]+-[a-z0-9]+-)\d+",
+        r"\1#",
+        normalized,
+    )
+    # Repeated FAQ variants append the same generic compliance bullets (and
+    # occasionally omit them); ignore that boilerplate when grouping duplicates
+    # so the substantive question/answer itself decides equivalence.
+    normalized = re.sub(
+        r"•\s*(?:instrument category|risk-o-meter rating|tax implication|verification reference)\s*:[^•]*",
+        " ",
+        normalized,
+    )
     return " ".join(normalized.split())
 
 
@@ -120,23 +147,20 @@ def _is_near_duplicate(candidate: _RankedCandidate, kept: _RankedCandidate, thre
     if candidate.normalized_text == kept.normalized_text:
         return True
     if candidate.dedupe_key and candidate.dedupe_key == kept.dedupe_key:
-        # Same FAQ-answer fingerprint; only collapse when the visible text is also
-        # highly similar so we do not hide materially different content.
-        ratio = SequenceMatcher(None, candidate.normalized_text, kept.normalized_text).ratio()
-        return ratio >= threshold
+        # Same substantive FAQ question/answer fingerprint after removing only
+        # sequence/case markers and generic compliance boilerplate.
+        return True
     # Generic near-duplicate guard for exact-copy boilerplate that survived minor
     # formatting differences. Keep conservative to avoid dropping distinct refs.
-    ratio = SequenceMatcher(None, candidate.normalized_text, kept.normalized_text).ratio()
+    ratio = SequenceMatcher(
+        None, candidate.normalized_text, kept.normalized_text, autojunk=False
+    ).ratio()
     if ratio < max(threshold, 0.98):
         return False
-    # Never collapse when both carry different explicit policy references.
-    left_policy = str(candidate.match.metadata.get("policy_reference") or "").strip()
-    right_policy = str(kept.match.metadata.get("policy_reference") or "").strip()
-    if left_policy and right_policy and left_policy != right_policy:
-        # The texts are almost identical; different refs mean this is repetitive
-        # FAQ boilerplate where the clause number changed. The kept representative
-        # remains cited; collapsing avoids flooding results with the same answer.
-        return True
+    # Near-identical FAQ variants often differ only in sequence-based references
+    # (for example one FAQ copy per page), so collapse them even when metadata
+    # policy_reference differs. Distinct policy text falls below the 0.98 guard
+    # above and is preserved by the separate fingerprint/dedupe checks.
     return True
 
 
@@ -189,6 +213,51 @@ def _is_reliable_for_exact_amount(data_quality_flags: Sequence[str]) -> bool:
     if FLAG_TRUNCATED_AMOUNT in flags or FLAG_AMBIGUOUS_TABLE in flags:
         return False
     return True
+
+
+def _expansion_anchor_pattern(query: str) -> re.Pattern[str] | None:
+    """Domain-term consistency guard for expanded queries.
+
+    Query expansion may add vocabulary that overlaps unrelated products (for
+    example "interest rates" matching a savings-account FAQ on a fixed-deposit
+    question). When expansion is active, keep only chunks that contain at least
+    one core policy-domain term for the detected intent. This is a relevance
+    guard only; it never rewrites text or thresholds.
+    """
+
+    lowered = query.casefold()
+    patterns: list[str] = []
+    if re.search(r"\bfixed\s+deposits?\b", lowered) and re.search(
+        r"\b(features?|benefits?|overview|details)\b", lowered
+    ):
+        patterns.append(r"\b(?:fixed\s+deposits?|deposits?|fd)\b")
+    if re.search(r"\bupi\b", lowered):
+        # This guard is only constructed when expansion actually added a
+        # variant; for UPI intents the expansion trigger already confirmed the
+        # missing-credit scenario, so any UPI query reaching here is in-domain.
+        patterns.append(
+            r"\b(?:upi|beneficiary|auto-reversal|npci|refund|failed\s+transaction|transaction\s+fails)\b"
+        )
+    card_context = bool(
+        re.search(r"\b(?:cards?|credit|debit)\b", lowered)
+        and re.search(
+            r"\b(?:lost|stolen|lose|freez(?:e|en)|block(?:ed|ing)?|report|unauthori[sz]ed|fraud)\b",
+            lowered,
+        )
+    )
+    strong_card = bool(
+        re.search(
+            r"\b(?:fraud|zero\s+liability|helpline|unauthori[sz]ed(?:\s+(?:transaction|electronic|debit|card))?)\b",
+            lowered,
+        )
+    )
+    if card_context or strong_card:
+        patterns.append(
+            r"\b(?:cards?|fraud|zero\s+liability|unauthori[sz]ed|blocking\s+protocols|freeze)\b"
+        )
+    if not patterns:
+        return None
+    return re.compile("|".join(f"(?:{pattern})" for pattern in patterns), re.IGNORECASE)
 
 
 def _build_where(source: str | None, category: str | None) -> dict[str, Any] | None:
@@ -424,20 +493,43 @@ class RetrievalService:
         """Return ranked evidence for a question without generating an answer."""
 
         original_query = question if isinstance(question, str) else str(question)
-        prepared_query = self._prepare_query(original_query, previous_question)
+        try:
+            query_variants = expand_query_variants(original_query, previous_question)
+        except QueryPreparationError as exc:
+            raise RetrievalInputError(str(exc)) from exc
+        prepared_query = query_variants[0]
         resolved_top_k = self._resolve_top_k(top_k)
         source_filter = source.strip() if isinstance(source, str) and source.strip() else None
         category_filter = category.strip() if isinstance(category, str) and category.strip() else None
         effective_max_distance = self._effective_max_distance()
         candidate_pool_size = max(self.settings.retrieval_candidate_pool_size, resolved_top_k)
 
-        query_embedding = self._embed_query(prepared_query)
-        matches = self._query_index(
-            query_embedding=query_embedding,
-            candidate_pool_size=candidate_pool_size,
-            source=source_filter,
-            category=category_filter,
+        anchor_pattern = (
+            _expansion_anchor_pattern(prepared_query)
+            if len(query_variants) > 1
+            else None
         )
+        merged_matches: dict[str, VectorQueryMatch] = {}
+        for variant_index, variant in enumerate(query_variants):
+            query_embedding = self._embed_query(variant)
+            variant_matches = self._query_index(
+                query_embedding=query_embedding,
+                candidate_pool_size=candidate_pool_size,
+                source=source_filter,
+                category=category_filter,
+            )
+            # The original query always keeps all of its own matches. The
+            # domain-consistency guard only narrows matches contributed by
+            # expansion variants, so added vocabulary cannot pull in unrelated
+            # policy domains while original-question behavior stays intact.
+            apply_anchor = anchor_pattern is not None and variant_index > 0
+            for match in variant_matches:
+                if apply_anchor and not anchor_pattern.search(match.text):
+                    continue
+                existing = merged_matches.get(match.chunk_id)
+                if existing is None or match.distance < existing.distance:
+                    merged_matches[match.chunk_id] = match
+        matches = list(merged_matches.values())
         ranked = self._rank_candidates(matches)
         relevant = self._filter_relevant(ranked, effective_max_distance=effective_max_distance)
         deduped, duplicates_collapsed = self._collapse_duplicates(relevant)
@@ -491,6 +583,7 @@ class RetrievalService:
         return RetrievalResponse(
             original_query=original_query,
             prepared_query=prepared_query,
+            expanded_queries=query_variants[1:],
             results=results,
             relevant_evidence_found=relevant_evidence_found,
             has_quality_warnings=has_quality_warnings,

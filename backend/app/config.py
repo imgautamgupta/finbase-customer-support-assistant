@@ -37,6 +37,9 @@ DEFAULT_EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 DEFAULT_EMBEDDING_DIMENSION = 384
 DEFAULT_EMBEDDING_BATCH_SIZE = 32
 DEFAULT_EMBEDDING_LOCAL_FILES_ONLY = False
+DEFAULT_EMBEDDING_CPU_THREADS = 1
+MAX_EMBEDDING_CPU_THREADS = 64
+DEFAULT_EMBEDDING_PRELOAD = False
 DEFAULT_PROCESSED_DATA_DIR = BACKEND_DIR / "data" / "processed"
 
 # Phase 4 (persistent ChromaDB vector store) configuration.
@@ -66,6 +69,13 @@ DEFAULT_LLM_TEMPERATURE = 0.0
 DEFAULT_LLM_MAX_TOKENS = 700
 DEFAULT_LLM_TIMEOUT_SECONDS = 30.0
 
+# Phase A answerability threshold. Retrieval keeps candidates at or above
+# RETRIEVAL_MIN_RELEVANCE; answer generation additionally requires the primary
+# supporting evidence to meet ANSWER_MIN_RELEVANCE. The answer threshold must be
+# at least as strict as the retrieval floor so the two layers share one explicit
+# policy instead of a hidden constant.
+DEFAULT_ANSWER_MIN_RELEVANCE = 0.45
+
 
 @dataclass(frozen=True, slots=True)
 class Settings:
@@ -87,6 +97,8 @@ class Settings:
     embedding_batch_size: int = DEFAULT_EMBEDDING_BATCH_SIZE
     embedding_device: str = "cpu"
     embedding_local_files_only: bool = DEFAULT_EMBEDDING_LOCAL_FILES_ONLY
+    embedding_cpu_threads: int = DEFAULT_EMBEDDING_CPU_THREADS
+    embedding_preload: bool = DEFAULT_EMBEDDING_PRELOAD
     processed_data_dir: Path = DEFAULT_PROCESSED_DATA_DIR
     # Phase 4: persistent ChromaDB vector store (indexing only in this phase).
     chroma_db_dir: Path = DEFAULT_CHROMA_DB_DIR
@@ -99,6 +111,7 @@ class Settings:
     retrieval_flagged_penalty: float = DEFAULT_RETRIEVAL_FLAGGED_PENALTY
     retrieval_duplicate_threshold: float = DEFAULT_RETRIEVAL_DUPLICATE_THRESHOLD
     # Phase 6: grounded answer generation (provider disabled by default).
+    answer_min_relevance: float = DEFAULT_ANSWER_MIN_RELEVANCE
     llm_provider: str = DEFAULT_LLM_PROVIDER
     llm_model: str = DEFAULT_LLM_MODEL
     llm_api_key: str = ""
@@ -130,6 +143,15 @@ class Settings:
             )
         if not self.embedding_device.strip():
             raise ValueError("EMBEDDING_DEVICE must not be blank.")
+        if (
+            isinstance(self.embedding_cpu_threads, bool)
+            or not isinstance(self.embedding_cpu_threads, int)
+            or not 1 <= self.embedding_cpu_threads <= MAX_EMBEDDING_CPU_THREADS
+        ):
+            raise ValueError(
+                "EMBEDDING_CPU_THREADS must be between 1 and "
+                f"{MAX_EMBEDDING_CPU_THREADS}, got {self.embedding_cpu_threads}."
+            )
         name = self.chroma_collection_name
         if (
             not isinstance(name, str)
@@ -187,6 +209,22 @@ class Settings:
             raise ValueError(
                 "RETRIEVAL_DUPLICATE_THRESHOLD must be between 0.5 and 1.0, "
                 f"got {self.retrieval_duplicate_threshold}."
+            )
+        if (
+            isinstance(self.answer_min_relevance, bool)
+            or not isinstance(self.answer_min_relevance, (int, float))
+            or math.isnan(float(self.answer_min_relevance))
+            or not 0.0 <= float(self.answer_min_relevance) <= 1.0
+        ):
+            raise ValueError(
+                "ANSWER_MIN_RELEVANCE must be between 0.0 and 1.0, "
+                f"got {self.answer_min_relevance}."
+            )
+        if self.answer_min_relevance < self.retrieval_min_relevance:
+            raise ValueError(
+                "ANSWER_MIN_RELEVANCE must be greater than or equal to "
+                f"RETRIEVAL_MIN_RELEVANCE ({self.retrieval_min_relevance}), "
+                f"got {self.answer_min_relevance}."
             )
         provider = (self.llm_provider or "").strip().lower()
         if provider not in LLM_PROVIDERS:
@@ -390,6 +428,18 @@ def load_settings(env_file: Path | str | None = None) -> Settings:
             name="EMBEDDING_LOCAL_FILES_ONLY",
             default=defaults.embedding_local_files_only,
         ),
+        embedding_cpu_threads=_parse_int(
+            os.getenv("EMBEDDING_CPU_THREADS", ""),
+            name="EMBEDDING_CPU_THREADS",
+            default=defaults.embedding_cpu_threads,
+            minimum=1,
+            maximum=MAX_EMBEDDING_CPU_THREADS,
+        ),
+        embedding_preload=_parse_bool(
+            os.getenv("EMBEDDING_PRELOAD", ""),
+            name="EMBEDDING_PRELOAD",
+            default=defaults.embedding_preload,
+        ),
         processed_data_dir=_parse_directory(
             os.getenv("PROCESSED_DATA_DIR", ""), default=defaults.processed_data_dir
         ),
@@ -438,6 +488,13 @@ def load_settings(env_file: Path | str | None = None) -> Settings:
             name="RETRIEVAL_DUPLICATE_THRESHOLD",
             default=defaults.retrieval_duplicate_threshold,
             minimum=0.5,
+            maximum=1.0,
+        ),
+        answer_min_relevance=_parse_float(
+            os.getenv("ANSWER_MIN_RELEVANCE", ""),
+            name="ANSWER_MIN_RELEVANCE",
+            default=defaults.answer_min_relevance,
+            minimum=0.0,
             maximum=1.0,
         ),
         llm_provider=(os.getenv("LLM_PROVIDER", "").strip().lower() or defaults.llm_provider),

@@ -166,6 +166,13 @@ class RetrievalResponse(BaseModel):
     prepared_query: str = Field(
         description="Normalized query actually embedded for the similarity search."
     )
+    expanded_queries: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Additional deterministic query-expansion variants embedded for "
+            "multi-query retrieval; the original question remains prepared_query."
+        ),
+    )
     results: list[RetrievalResult] = Field(default_factory=list)
     relevant_evidence_found: bool
     has_quality_warnings: bool
